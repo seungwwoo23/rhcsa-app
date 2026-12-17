@@ -1,67 +1,102 @@
-/* 마스코트 "셸 수련생 펭귄": 후드 로브를 입고 터미널 지팡이($_)를 든 독자 캐릭터. 이미지 파일 없이 인라인 SVG.
-   표정: idle(기본) · happy(정답) · sad(오답) · cheer(응원). id 를 쓰지 않아서 한 화면에 여러 개 있어도 안전함 */
+/* 마스코트 그리기: 에셋 매니페스트(js/assets.js)의 층을 겹쳐서 그림. 착용 장비가 모든 화면에 반영됨.
+   층마다 svg 문자열 또는 src 이미지. 이미지로 바꿔도 이 파일은 그대로 */
 (function (root) {
   "use strict";
-  var INK = "#1f2430", FACE = "#f6f2e9", BEAK = "#f2b233", ROBE = "#33568a", ROBE_D = "#274571", ROBE_L = "#4470ad", EYE = "#171a22";
+  var AS = root.Assets || (typeof require === "function" ? require("./assets.js") : null);
+  var A = AS.A;
+  var FRONT_ORDER = ["scarf", "fan", "boots", "shield", "glasses", "goggles", "pot"];
+  var Mascot = { moods: ["idle", "happy", "sad", "cheer"], getStage: function () { return 1; },
+    /* 지금 팽수 모습의 그림 id. app.js 가 장비 화면과 같은 계산(lookNow)을 꽂아 줌. null 이면 성장 단계 그림 */
+    getLook: function () { return null; } };
+  /* 작은 동그라미(64px 이하)에 얼굴이 가운데 오게: [얼굴 가운데 x, y, 확대] (그림 한 변 = 1).
+     옷 그림은 모두 같은 몸·같은 자리라 하나면 되고, 키가 큰 황제펭귄 신사, 머리 장식이 있는 옷(귀·모자·리본·왕관. 지팡이와 부채도 들어오게), 장비 그림·킹카만 따로. 화면에서 얼굴 크기는 모두 비슷 */
+  var FACE = { "hero.cos.": [0.525, 0.315, 2.1], "hero.cos.emperor-coat": [0.525, 0.26, 2.2], "hero.cos.bunny-pajama": [0.505, 0.3, 1.72],
+    "hero.cos.check-skirt": [0.505, 0.3, 2], "hero.cos.flower-dress": [0.51, 0.305, 2], "hero.cos.denim-dress": [0.51, 0.305, 2], "hero.cos.ballet-dress": [0.51, 0.305, 2], "hero.cos.pajama": [0.478, 0.312, 1.75], "hero.cos.witch-dress": [0.505, 0.302, 1.67], "hero.cos.santa-dress": [0.5, 0.31, 1.8],
+    "hero.cos.party-dress": [0.515, 0.3, 1.95], "hero.cos.skating-dress": [0.51, 0.305, 2], "hero.cos.galaxy-queen": [0.455, 0.356, 1.62], "hero.cos.cherry-fairy": [0.443, 0.365, 1.5], "hero.gear": [0.57, 0.23, 1.85], "hero.king": [0.575, 0.27, 2] };
+  function faceOf(id) { return FACE[id] || (/^hero\.cos\./.test(id) ? FACE["hero.cos."] : /^hero\.gear\d$/.test(id) ? FACE["hero.gear"] : null); }
 
-  function eyes(m) {
-    if (m === "happy") return '<path d="M44 47 Q49 40 54 47 M58 47 Q63 40 68 47" stroke="' + EYE + '" stroke-width="2.8" fill="none" stroke-linecap="round"/>';
-    var dy = m === "sad" ? 2.5 : 0, r = m === "cheer" ? 5 : 4.6;
-    var s = '<circle cx="49" cy="' + (46 + dy) + '" r="' + r + '" fill="' + EYE + '"/><circle cx="63" cy="' + (46 + dy) + '" r="' + r + '" fill="' + EYE + '"/>' +
-      '<circle cx="50.6" cy="' + (44.2 + dy) + '" r="1.6" fill="#fff"/><circle cx="64.6" cy="' + (44.2 + dy) + '" r="1.6" fill="#fff"/>';
-    if (m === "sad") s += '<path d="M42 41 L53 37 M70 41 L59 37" stroke="' + EYE + '" stroke-width="2.2" stroke-linecap="round"/>' +
-      '<path d="M43 54 q-2.4 3.6 0 5 q2.4 -1.4 0 -5z" fill="#7cc7f0"/>';
-    if (m === "cheer") s += '<path d="M43 37 Q48 35 53 37.5 M69 37 Q64 35 59 37.5" fill="none" stroke="' + EYE + '" stroke-width="2.2" stroke-linecap="round"/>';
-    return s;
+  /* 유닛 복습 완료 수 → 성장 단계 1~3 */
+  function stageOf(n) { var s = 1; AS.STAGES.forEach(function (st) { if (n >= st.min) s = st.n; }); return s; }
+  function hasSrc(id) { return !!(A[id] && A[id].src); }
+  function pick(ids) { for (var i = 0; i < ids.length; i++) if (hasSrc(ids[i])) return ids[i]; return null; }
+
+  /* 누가, 어떤 표정, 몇 단계 → 층 id 목록 (아래에서 위로). 그림 파일(PNG)이 있으면 그 한 장, 없으면 SVG 층 */
+  function layers(who, m, stage) {
+    who = who || "hero"; m = m || "idle";
+    if (who === "alpha") return [m === "lose" ? "alpha.lose" : "alpha.idle"];
+    if (who === "friend") return [pick(["friend." + m, "friend.idle"]) || "friend." + m];
+    if (who === "crush") { var c = pick(["crush." + m, "crush.idle"]); return c ? [c] : ["crush." + m, "crush.bow"]; }
+    if (who === "king") return ["hero.king"];
+    if (who === "full") return ["hero.gear8"];   /* 장비 8개를 다 갖춘 팽수 (엔딩 1~3컷). 표정 그림은 없고 움직임(fx-*)으로 */
+    if (who === "bare" && hasSrc("hero.gear0")) return ["hero.gear0"];   /* 오프닝: 다시 봐도 늘 아무것도 안 입은 팽수 */
+    if (who === "bare") return layers("hero", m, 1);
+    /* 주인공: 단계를 따로 지정하지 않으면(새 모습 연출만 지정) 장비 화면과 똑같은 모습 */
+    var look = stage ? null : Mascot.getLook();
+    if (look && hasSrc(look)) return [look];
+    stage = Math.max(1, Math.min(3, stage || Mascot.getStage() || 1));
+    var base = "hero.stage" + stage, art = pick([m === "idle" ? base : base + "." + m, base]);
+    if (art) return [art];
+    var gear = AS.STAGES[stage - 1].gear, on = function (k) { return gear.indexOf(k) >= 0; };
+    var out = [];
+    if (on("cape")) out.push("item.cape");
+    out.push(on("staff") ? "item.staff" : "staff.basic");
+    out.push("hero." + m);
+    FRONT_ORDER.forEach(function (k) { if (on(k)) out.push("item." + k); });
+    return out;
   }
-  function beak(m) {
-    if (m === "happy" || m === "cheer")
-      return '<path d="M49.5 52.5 Q56 49 62.5 52.5 L56 55.5z" fill="' + BEAK + '"/><path d="M51 54.5 Q56 62 61 54.5 L56 56z" fill="#d98a1f"/>';
-    if (m === "sad") return '<path d="M51 54.5 Q56 52.5 61 54.5 Q56 58.5 51 54.5z" fill="' + BEAK + '"/>';
-    return '<path d="M50 53 Q56 50 62 53 Q56 59.5 50 53z" fill="' + BEAK + '"/>';
+  /* 그라디언트 id 는 그림마다 고유하게 (같은 화면에 여러 마리가 있어도 섞이지 않게) */
+  var uid = 0;
+  function svgOf(ids, box) {
+    var n = ++uid;
+    return ('<svg viewBox="' + (box || "0 0 120 120") + '" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">' +
+      ids.map(function (id) { return A[id] ? A[id].svg : ""; }).join("") + "</svg>").replace(/(id="|url\(#)(g[A-Za-z]+)/g, "$1$2_" + n);
   }
-  function svg(m) {
-    m = m || "idle";
-    var glow = m === "happy" ? [19, 0.22, 13, 0.32] : m === "sad" ? [12, 0.08, 9, 0.12] : [16, 0.15, 11, 0.25];
-    var left = m === "cheer"
-      ? '<ellipse cx="23" cy="56" rx="5.5" ry="11" transform="rotate(-35 23 56)" fill="' + INK + '"/>'
-      : '<ellipse cx="27" cy="80" rx="5" ry="11" transform="rotate(18 27 80)" fill="' + INK + '"/>';
-    var extra = m === "happy" ? '<path d="M20 30 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2z M106 52 l1.4 3.4 l3.4 1.4 l-3.4 1.4 l-1.4 3.4 l-1.4 -3.4 l-3.4 -1.4 l3.4 -1.4z" fill="#ffd34d"/>' +
-      '<ellipse cx="42" cy="54" rx="3.4" ry="2.2" fill="#ff8fa3" opacity=".6"/><ellipse cx="70" cy="54" rx="3.4" ry="2.2" fill="#ff8fa3" opacity=".6"/>' : "";
-    return '<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">' +
-      '<ellipse cx="58" cy="113" rx="32" ry="4.5" fill="#000" opacity=".16"/>' +
-      /* 지팡이: 나무 막대 + 작은 터미널 화면 ($_) */
-      '<rect x="93" y="33" width="4.5" height="79" rx="2.2" fill="#8b6a45"/><rect x="92" y="60" width="6.5" height="5" rx="2" fill="#6e5234"/>' +
-      '<circle cx="95.2" cy="25.5" r="' + glow[0] + '" fill="#39f08a" opacity="' + glow[1] + '"/><circle cx="95.2" cy="25.5" r="' + glow[2] + '" fill="#39f08a" opacity="' + glow[3] + '"/>' +
-      '<rect x="83.5" y="16.5" width="23.5" height="18" rx="4" fill="#0f1a14" stroke="#3be37f" stroke-width="1.6"/>' +
-      '<text x="95.2" y="29.6" text-anchor="middle" font-family="ui-monospace,Consolas,Menlo,monospace" font-size="10.5" font-weight="700" fill="#7dffb0">$_</text>' +
-      /* 후드와 로브 */
-      '<circle cx="56" cy="44" r="31" fill="' + ROBE + '"/>' +
-      '<path d="M23 63 Q18 100 25 109 L87 109 Q94 100 89 63 Q56 47 23 63z" fill="' + ROBE + '"/>' +
-      /* 몸 */
-      '<ellipse cx="56" cy="81" rx="27" ry="29" fill="' + INK + '"/><ellipse cx="56" cy="87" rx="18" ry="21" fill="' + FACE + '"/>' +
-      '<path d="M25 64 Q21 99 29 109 L44 109 Q36 89 40 66z M87 64 Q91 99 83 109 L68 109 Q76 89 72 66z" fill="' + ROBE_D + '"/>' +
-      '<path d="M40 70 Q56 76 72 70" stroke="#c9a25a" stroke-width="2.4" fill="none" stroke-linecap="round"/>' +
-      left +
-      '<ellipse cx="89" cy="70" rx="6" ry="9.5" transform="rotate(-28 89 70)" fill="' + INK + '"/>' +
-      /* 머리 */
-      '<circle cx="56" cy="44" r="23" fill="' + INK + '"/>' +
-      '<ellipse cx="48.5" cy="46" rx="10" ry="11" fill="' + FACE + '"/><ellipse cx="63.5" cy="46" rx="10" ry="11" fill="' + FACE + '"/><ellipse cx="56" cy="52.5" rx="13" ry="8.5" fill="' + FACE + '"/>' +
-      '<path d="M29 52 Q28 15 56 15 Q84 15 83 52 Q81 25 56 23 Q31 25 29 52z" fill="' + ROBE_L + '"/>' +
-      eyes(m) + beak(m) + extra +
-      '<ellipse cx="46" cy="110" rx="8.5" ry="3.6" fill="' + BEAK + '"/><ellipse cx="66" cy="110" rx="8.5" ry="3.6" fill="' + BEAK + '"/>' +
-      '</svg>';
-  }
-  /* 화면 요소: <span class="mascot m-기분"> */
-  function el(m, size, cls) {
+  /* 한 장짜리 SVG 문자열 (이미지 교체 없이 그림만 필요할 때, 검사용) */
+  function svg(m, who, stage) { return svgOf(layers(who, m, stage)); }
+
+  /* 화면 요소. src 가 있는 층은 <img>, 연속된 svg 층은 한 <svg> 로 묶어서 겹침 */
+  function el(m, size, cls, opt) {
+    opt = opt || {};
+    var who = opt.who || "hero";
     var s = document.createElement("span");
-    s.className = "mascot m-" + (m || "idle") + (cls ? " " + cls : "");
+    s.className = "mascot m-" + (m || "idle") + " w-" + who + (cls ? " " + cls : "");
     s.style.width = s.style.height = size + "px";
     s.setAttribute("aria-hidden", "true");
-    s.innerHTML = svg(m);
+    var html = "", run = [], ls = layers(who, m, opt.stage);
+    /* 그림 한 장(PNG/WebP)일 때: 표정 그림이 없으면 CSS 모션(fx-happy·sad·cheer), 작으면(≤64px) 상반신 위주로 */
+    if (ls.length === 1 && A[ls[0]] && A[ls[0]].src) {
+      s.classList.add("art");
+      if (m && m !== "idle" && !new RegExp("\\." + m + "$").test(ls[0])) s.classList.add("fx-" + m);
+      if (size <= 64 && !opt.full) {
+        s.classList.add("bust");
+        var fc = faceOf(ls[0]);
+        if (fc) { s.style.setProperty("--bx", fc[0]); s.style.setProperty("--by", fc[1]); s.style.setProperty("--bs", fc[2]); }
+      }
+    }
+    function flush() { if (run.length) { html += svgOf(run); run = []; } }
+    ls.forEach(function (id) {
+      var e = A[id];
+      if (e && e.src) { flush(); html += '<img' + (/^hero\.cos\./.test(id) ? ' class="av-fit"' : "") + ' src="' + e.src + '" alt="" draggable="false">'; }
+      else run.push(id);
+    });
+    flush();
+    s.innerHTML = html;
     return s;
   }
-  var Mascot = { svg: svg, el: el, moods: ["idle", "happy", "sad", "cheer"] };
+  /* 아이템 아이콘 (장비 화면, 획득 연출) */
+  function icon(itemId, size) {
+    var id = "item." + itemId, e = A[id] || {}, ic = A[id + ".icon"];
+    var s = document.createElement("span");
+    s.className = "item-ic";
+    s.style.width = s.style.height = size + "px";
+    s.setAttribute("aria-hidden", "true");
+    if (ic && ic.src) s.innerHTML = '<img src="' + ic.src + '" alt="">';
+    else if (ic && ic.emoji) { s.className += " emo"; s.style.fontSize = Math.round(size * 0.72) + "px"; s.textContent = ic.emoji; }
+    else if (e.src) s.innerHTML = '<img src="' + e.src + '" alt="">';
+    else s.innerHTML = svgOf([id], e.box);
+    return s;
+  }
+  Mascot.faceOf = faceOf; Mascot.svgOf = svgOf; Mascot.layers = layers; Mascot.stageOf = stageOf; Mascot.stages = AS.STAGES; Mascot.svg = svg; Mascot.el = el; Mascot.icon = icon; Mascot.items = AS.ITEMS; Mascot.crown = AS.CROWN;
   if (typeof module !== "undefined" && module.exports) module.exports = Mascot;
   else root.Mascot = Mascot;
 })(this);

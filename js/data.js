@@ -3,8 +3,6 @@
    함정 [조각, 정답에서 바꿔 끼울 위치(0부터), 왜 틀렸는지]
    추가 { alt: 같은 뜻의 다른 정답, opt: 빼도 결과가 같은 옵션, kind: 'conf'(설정 파일 줄, 그대로 비교) }
    노션 원문 오타 정정은 레슨의 note 와 해당 문항 설명에 적어 둠 */
-var NOTION_PAGE = "https://app.notion.com/p/42c4216a58e88184a4bbdc2da2cb2cd8";
-var NOTION_GUIDE = "https://app.notion.com/p/4324216a58e88180b4dfd753555a5192";
 
 function I(q, a, w, tip, t, x) {
   x = x || {};
@@ -26,21 +24,21 @@ var UNITS = [
 
 var LESSONS = [
 /* ───────────── 1 ───────────── */
-{ n: 1, t: "네트워크 설정", c: "호스트 이름과 IP", block: "42c4216a58e88185bcf5f1aa05912d0b",
+{ n: 1, t: "네트워크 설정", c: "호스트 이름과 IP",
   cond: "호스트 이름 node1.domain7.example.com, IP 192.168.0.110/24, 게이트웨이 192.168.0.1, DNS 168.126.63.1 로 설정하세요.",
   intro: "서버도 집처럼 이름(호스트 이름)과 주소(IP)가 있어야 다른 컴퓨터와 통신해요. RHEL 9에서는 NetworkManager가 네트워크를 맡고, 메뉴 화면인 nmtui 나 명령인 nmcli 로 설정해요. 이름은 hostnamectl 로 정해요.",
-  note: "DNS는 168.126.63.1 이에요. 노션 풀이 캡처에 192.126.63.1 로 보이는 곳은 오타예요.",
-  terms: [["nmtui", "메뉴로 네트워크를 설정하는 글자 화면 도구"], ["nmcli", "네트워크 연결을 명령으로 다루는 도구"], ["hostnamectl set-hostname", "호스트 이름을 정하고 저장"], ["connection show", "nmcli: 연결 목록 보기"], ["connection up", "nmcli: 연결을 다시 켜서 설정 적용"], ["ip a", "지금 붙은 IP 주소 보기"], ["/24", "서브넷 255.255.255.0 을 짧게 쓴 것"]],
+  note: "DNS는 168.126.63.1 이에요. 원래 풀이 캡처에 192.126.63.1 로 보이는 곳은 오타예요.",
+  terms: [["nmtui", "메뉴로 네트워크를 설정하는 텍스트 기반 그래픽 화면 도구", "NetworkManager Text User Interface", "텍스트 기반의 그래픽(GUI) 스타일 메뉴 창을 띄워, 화살표와 엔터키로 네트워크를 쉽게 설정하는 도구입니다."], ["nmcli", "네트워크 연결을 명령으로 다루는 도구", "NetworkManager Command Line Interface", "터미널에서 명령어 한 줄(텍스트)로 네트워크 설정을 조회, 생성, 수정, 삭제하는 강력한 도구입니다."], ["hostnamectl set-hostname", "호스트 이름을 정하고 저장"], ["connection show", "nmcli: 연결 목록 보기"], ["connection up", "nmcli: 연결을 다시 켜서 설정 적용"], ["ip a", "지금 붙은 IP 주소 보기"], ["/24", "서브넷 255.255.255.0 을 짧게 쓴 것"]],
   s: [
     I("호스트 이름을 node1.domain7.example.com 으로 정하기", "hostnamectl set-hostname node1.domain7.example.com",
       "호스트 이름은 hostnamectl 로 바꿔요. 바로 적용되고 /etc/hostname 에 저장돼서 재부팅해도 남아요.",
       "set-hostname 뒤에 전체 이름(FQDN)을 써요.",
       [["set-name", 1, "set-name 이라는 하위 명령은 없어요. 이름을 정하는 건 set-hostname 이에요."], ["hostname", 0, "hostname 명령은 지금 이름을 보여 주거나 임시로만 바꿔요. set-hostname 은 hostnamectl 의 하위 명령이에요."], ["nmtui", 0, "nmtui 는 메뉴 화면을 여는 명령이라 뒤에 set-hostname 을 붙이지 않아요."]],
       { alt: ["hostnamectl hostname node1.domain7.example.com", "nmcli general hostname node1.domain7.example.com"] }),
-    I("글자 화면의 네트워크 설정 도구 열기", "nmtui",
+    I("텍스트 기반 그래픽 화면의 네트워크 설정 도구 열기", "nmtui",
       "nmtui 는 NetworkManager 의 메뉴 화면이에요. '연결 편집'에서 IPv4를 수동으로 바꾸고 주소(/24 포함), 게이트웨이, DNS를 넣어요. 문법을 외우지 않아도 돼서 시험에서 실수가 적어요.",
-      "t 는 text(글자 화면)라는 뜻이에요.",
-      [["nmcli", 0, "nmcli 는 명령줄 도구라 메뉴 화면이 나오지 않아요. 메뉴는 nmtui (tui = 글자 화면)."], ["nmgui", 0, "nmgui 라는 명령은 없어요."], ["ifconfig", 0, "ifconfig 는 RHEL 9에 기본으로 없는 옛 명령이고, 설정을 저장하지도 않아요."]]),
+      "t 는 text(텍스트 기반 화면)라는 뜻이에요.",
+      [["nmcli", 0, "nmcli 는 명령줄 도구라 메뉴 화면이 나오지 않아요. 메뉴는 nmtui (tui = 텍스트 기반 그래픽 화면)."], ["nmgui", 0, "nmgui 라는 명령은 없어요."], ["ifconfig", 0, "ifconfig 는 RHEL 9에 기본으로 없는 옛 명령이고, 설정을 저장하지도 않아요."]]),
     I("네트워크 연결 목록 보기", "nmcli connection show",
       "nmcli 의 connection(연결) 대상에 show(보기)를 붙이면 연결 이름 목록이 나와요. 다음 단계에서 이 이름을 써요.",
       "nmcli 대상 동작 순서예요. con show, c s 처럼 줄여 써도 돼요.",
@@ -57,10 +55,10 @@ var LESSONS = [
       { alt: ["ip addr", "ip address", "ip addr show", "ip address show", "ip a s"] })
   ] },
 /* ───────────── 2 ───────────── */
-{ n: 2, t: "저장소 설정", c: "설치 파일을 받아 올 곳", block: "42c4216a58e8810abd6bf729efca1d4a",
+{ n: 2, t: "저장소 설정", c: "설치 파일을 받아 올 곳",
   cond: "BaseOS 와 AppStream 저장소를 등록해서 dnf 로 설치할 수 있게 하세요.",
   intro: "RHEL 은 프로그램을 dnf 로 설치해요. dnf 가 어디서 파일을 받아 올지 적어 두는 곳이 저장소(repository) 파일이고, /etc/yum.repos.d/ 폴더 안의 .repo 파일이에요. BaseOS(운영체제 기본)와 AppStream(추가 프로그램) 두 곳을 등록해요.",
-  note: "노션 풀이의 server1.examample.com 은 example 의 오타로 보여요. 시험에서는 문제에 적힌 주소를 그대로 넣으세요.",
+  note: "원래 풀이의 server1.examample.com 은 example 의 오타로 보여요. 시험에서는 문제에 적힌 주소를 그대로 넣으세요.",
   conf: "[BaseOS]\nname=BaseOS\nbaseurl=<문제의 BaseOS 주소>\nenabled=1\ngpgcheck=0\n\n[AppStream]\nname=AppStream\nbaseurl=<문제의 AppStream 주소>\nenabled=1\ngpgcheck=0",
   terms: [["/etc/yum.repos.d/", "저장소 설정 파일을 두는 폴더"], [".repo", "저장소 파일 이름의 끝(확장자)"], ["[BaseOS]", "저장소 ID. 대괄호로 감싸요"], ["baseurl=", "저장소 주소"], ["enabled=1", "이 저장소를 사용함"], ["gpgcheck=0", "서명 검사 끔"], ["dnf clean all", "예전 캐시 지우기"], ["dnf repolist -v", "저장소 ID와 주소까지 자세히 보기"]],
   s: [
@@ -75,13 +73,13 @@ var LESSONS = [
     I("파일 안: BaseOS 주소 줄 (주소가 http://server1.example.com/pub/BaseOS 일 때)", "baseurl=http://server1.example.com/pub/BaseOS",
       "baseurl 은 dnf 가 패키지를 받아 올 주소예요. 시험에서는 문제에 적힌 주소를 그대로 넣어요.",
       "키 이름은 baseurl, = 앞뒤에 띄어쓰기 없이 써요.",
-      [["url=http://server1.example.com/pub/BaseOS", 0, "키 이름은 url 이 아니라 baseurl 이에요."], ["baseurl=server1.example.com/pub/BaseOS", 0, "주소 앞에 http:// 같은 방식(프로토콜)을 꼭 붙여요."], ["baseurl=http://server1.examample.com/pub/BaseOS", 0, "examample 은 노션 풀이의 오타예요. 주소는 한 글자만 틀려도 받아 오지 못해요."]], CONF),
+      [["url=http://server1.example.com/pub/BaseOS", 0, "키 이름은 url 이 아니라 baseurl 이에요."], ["baseurl=server1.example.com/pub/BaseOS", 0, "주소 앞에 http:// 같은 방식(프로토콜)을 꼭 붙여요."], ["baseurl=http://server1.examample.com/pub/BaseOS", 0, "examample 은 원래 풀이의 오타예요. 주소는 한 글자만 틀려도 받아 오지 못해요."]], CONF),
     I("파일 안: 저장소를 사용하도록 켜는 줄", "enabled=1",
       "enabled 는 이 저장소를 쓸지 정해요. 1은 켬, 0은 끔이에요.",
       "끝에 d 가 붙은 enabled 예요.",
       [["enabled=0", 0, "0은 끔이라 이 저장소를 쓰지 않아요."], ["enable=1", 0, "키 이름은 enabled (끝에 d) 예요."], ["gpgcheck=1", 0, "gpgcheck 는 서명 검사 설정이에요."]], CONF),
     I("파일 안: 패키지 서명 검사를 끄는 줄", "gpgcheck=0",
-      "문제에서 서명 키를 주지 않았으니 서명 검사를 꺼야 설치가 돼요. 노션 풀이도 'enabled=1 / gpgcheck=0 숫자 확인 필수'라고 적었어요.",
+      "문제에서 서명 키를 주지 않았으니 서명 검사를 꺼야 설치가 돼요. 원래 풀이도 'enabled=1 / gpgcheck=0 숫자 확인 필수'라고 적었어요.",
       "0은 끔, 1은 켬이에요.",
       [["gpgcheck=1", 0, "1은 켬이에요. 키가 없으면 설치 때 서명 오류가 나요."], ["enabled=0", 0, "enabled=0 은 저장소 자체를 꺼요."], ["gpgkey=0", 0, "gpgkey 는 키 파일 주소를 적는 키라 0을 넣는 게 아니에요."]], CONF),
     I("예전 저장소 캐시 지우기", "dnf clean all",
@@ -99,7 +97,7 @@ var LESSONS = [
       { alt: ["dnf repolist --verbose"] })
   ] },
 /* ───────────── 3 ───────────── */
-{ n: 3, t: "UID 지정 사용자", c: "manalo, UID 2334", block: "42c4216a58e8817dac89f1ac416d09f6",
+{ n: 3, t: "UID 지정 사용자", c: "manalo, UID 2334",
   cond: "UID가 2334인 사용자 manalo 를 만들고 비밀번호를 souspolo 로 설정하세요.",
   intro: "리눅스는 사용자를 이름이 아니라 번호(UID)로 구분해요. 파일 주인도 UID로 기록돼서 문제에서 정한 번호와 같아야 해요. 사용자는 useradd 로 만들고, 비밀번호는 passwd 로 정해요.",
   terms: [["useradd", "새 사용자 만들기"], ["-u", "useradd: UID 번호 지정"], ["passwd", "비밀번호 정하기 (뒤에 계정 이름)"], ["id", "사용자의 UID, 그룹 확인"], ["/etc/passwd", "사용자 목록 파일 (이름:x:UID:GID...)"]],
@@ -122,10 +120,10 @@ var LESSONS = [
       [["/etc/shadow", 2, "/etc/shadow 는 암호 정보 파일이고 UID는 없어요. UID는 /etc/passwd."], ["find", 0, "find 는 파일 이름으로 파일을 찾아요. 파일 안의 글자를 찾는 건 grep."], ["/etc/group", 2, "/etc/group 은 그룹 목록이에요."]])
   ] },
 /* ───────────── 4 ───────────── */
-{ n: 4, t: "그룹과 사용자", c: "sysmgrs 그룹, 접속 제한", block: "42c4216a58e881e79a49d843f45b8601",
+{ n: 4, t: "그룹과 사용자", c: "sysmgrs 그룹, 접속 제한",
   cond: "sysmgrs 그룹을 만드세요. natasha 와 harry 는 이 그룹을 보조 그룹으로 갖고, sarah 는 셸 접속이 안 되며 sysmgrs 에 속하지 않아요. 비밀번호는 모두 modtweed 예요.",
   intro: "그룹은 사용자 묶음이에요. 권한을 사람마다 주지 않고 그룹에 한 번에 줘요. 사용자마다 기본 그룹(1개)과 보조 그룹(여러 개)이 있어요. 셸이 /sbin/nologin 인 계정은 로그인할 수 없어요.",
-  note: "노션 풀이의 passwd natasha / harry / sarah 는 한 줄로 쓴 메모예요. passwd 는 한 번에 한 계정이라 세 번 따로 실행해요.",
+  note: "원래 풀이의 passwd natasha / harry / sarah 는 한 줄로 쓴 메모예요. passwd 는 한 번에 한 계정이라 세 번 따로 실행해요.",
   terms: [["groupadd", "새 그룹 만들기"], ["-G", "useradd/usermod: 보조 그룹 (대문자)"], ["-g", "useradd: 기본 그룹 (소문자)"], ["-s", "useradd: 로그인 셸 지정"], ["/sbin/nologin", "로그인을 막는 셸"], ["usermod -aG", "이미 있는 사용자에게 보조 그룹 추가"]],
   s: [
     I("sysmgrs 그룹 만들기", "groupadd sysmgrs",
@@ -164,10 +162,10 @@ var LESSONS = [
       [["/etc/shadow", 2, "/etc/shadow 에는 셸 정보가 없어요. /etc/passwd 의 마지막 칸이 셸이에요."], ["/etc/group", 2, "/etc/group 은 그룹 목록이에요."], ["find", 0, "파일 안의 글자를 찾는 건 grep."]])
   ] },
 /* ───────────── 5 ───────────── */
-{ n: 5, t: "그룹 전용 폴더", c: "/home/manager 와 SetGID", block: "42c4216a58e8812eabe1dccd7956ca31",
+{ n: 5, t: "그룹 전용 폴더", c: "/home/manager 와 SetGID",
   cond: "/home/manager 를 만들고 sysadms 그룹만 쓸 수 있게 하세요. 안에 만든 파일의 그룹도 자동으로 sysadms 여야 해요.",
   intro: "파일과 폴더에는 주인(user), 그룹(group), 나머지(other) 세 칸의 권한이 있어요. 숫자로 쓰면 r=4, w=2, x=1 을 더해서 7=rwx 예요. 맨 앞에 2(SetGID)를 붙이면 폴더 안에 새로 생긴 파일이 폴더의 그룹을 따라가요.",
-  note: "sysadms 그룹이 없으면 groupadd sysadms 를 먼저 해요. 그룹 확인은 getent group sysadms 예요 (노션 풀이의 cat /etc/group/sysadms 는 /etc/group 이 파일이라 동작하지 않아요).",
+  note: "sysadms 그룹이 없으면 groupadd sysadms 를 먼저 해요. 그룹 확인은 getent group sysadms 예요 (원래 풀이의 cat /etc/group/sysadms 는 /etc/group 이 파일이라 동작하지 않아요).",
   terms: [["mkdir", "디렉터리(폴더) 만들기"], ["chown :그룹", "소유 그룹만 바꾸기"], ["chmod 2770", "SetGID + 주인·그룹 rwx, 나머지 없음"], ["SetGID (2)", "새 파일이 폴더 그룹을 따름"], ["ls -ld", "폴더 자체의 권한 보기"], ["getent group", "그룹이 있는지 확인"], ["touch", "빈 파일 만들기"]],
   s: [
     I("sysadms 그룹이 있는지 확인하기", "getent group sysadms",
@@ -204,7 +202,7 @@ var LESSONS = [
       { alt: ["ll /home/manager"] })
   ] },
 /* ───────────── 6 ───────────── */
-{ n: 6, t: "예약 작업", c: "harry, 매일 14시 23분", block: "42c4216a58e881a7b652e0225251bd8b",
+{ n: 6, t: "예약 작업", c: "harry, 매일 14시 23분",
   cond: "harry 계정으로 매일 14:23 에 echo hello 가 실행되게 하세요.",
   intro: "cron 은 정해진 시각에 명령을 자동으로 실행해요. 서비스 이름은 crond, 사용자별 예약표는 crontab 명령으로 고쳐요. 예약 줄은 '분 시 일 월 요일 명령' 순서예요.",
   terms: [["crond", "예약 실행 서비스 (d = daemon)"], ["systemctl enable --now", "지금 켜고 부팅 때도 켜기"], ["crontab -u", "누구의 예약표인지 지정"], ["crontab -e", "예약표 편집"], ["crontab -l", "예약표 보기"], ["* * * * *", "분 시 일 월 요일 (* = 매번)"]],
@@ -228,7 +226,7 @@ var LESSONS = [
       [["-e", 3, "-e 는 편집이에요. 보기만 하려면 -l."], ["-r", 3, "-r 은 예약표를 지워요! 보기는 -l."], ["-s", 3, "crontab 의 -s 는 SELinux 관련 옵션이라 목록을 보여 주지 않아요."]])
   ] },
 /* ───────────── 7 ───────────── */
-{ n: 7, t: "시간 동기화", c: "ntp.example.com", block: "42c4216a58e881caab43ff3e29b42d05",
+{ n: 7, t: "시간 동기화", c: "ntp.example.com",
   cond: "시스템 시간이 ntp.example.com 과 동기화되게 하세요.",
   intro: "서버 시계가 어긋나면 로그 순서와 인증이 틀어져요. RHEL 9 은 chrony 로 시간을 맞춰요. 패키지는 chrony, 서비스는 chronyd, 설정 파일은 /etc/chrony.conf, 상태 확인 명령은 chronyc 예요.",
   terms: [["chrony", "시간 동기화 패키지"], ["chronyd", "시간 동기화 서비스(데몬)"], ["/etc/chrony.conf", "chrony 설정 파일"], ["server ... iburst", "시간 서버 지정, 처음에 빨리 맞춤"], ["chronyc sources", "시간 서버 연결 상태 보기"], ["systemctl restart", "설정을 다시 읽도록 재시작"], ["dnf -y install", "확인 질문 없이 설치"]],
@@ -247,7 +245,7 @@ var LESSONS = [
       "설정 파일은 chrony.conf, 서비스는 chronyd.",
       [["/etc/chronyd.conf", 1, "설정 파일 이름에는 d 가 없어요: /etc/chrony.conf."], ["/etc/ntp.conf", 1, "ntp.conf 는 예전 ntpd 의 설정 파일이에요."], ["cat", 0, "cat 은 보기만 해요. 고치려면 vi."]]),
     I("설정 파일 안: 시간 서버를 추가하는 줄", "server ntp.example.com iburst",
-      "server 뒤에 시간 서버 이름을 써요. iburst 는 처음 연결할 때 여러 번 빠르게 물어봐서 빨리 맞추게 해요. 노션 풀이처럼 NTP 설정 부분 아래에 적어요.",
+      "server 뒤에 시간 서버 이름을 써요. iburst 는 처음 연결할 때 여러 번 빠르게 물어봐서 빨리 맞추게 해요. 원래 풀이처럼 NTP 설정 부분 아래에 적어요.",
       "iburst 는 처음에 빨리 맞추게 해요.",
       [["client", 0, "시간을 받아 올 서버를 적는 키워드는 server 예요."], ["burst", 2, "iburst 와 burst 는 다른 옵션이에요. 처음에 빨리 맞추는 건 iburst."], ["ntp", 0, "줄의 첫 단어는 server 예요."]],
       C(["server ntp.example.com"])),
@@ -261,13 +259,13 @@ var LESSONS = [
       [["chronyd", 0, "chronyd 는 서비스 본체예요. 상태를 묻는 명령은 chronyc (c = client)."], ["source", 1, "하위 명령은 sources (복수형)예요."], ["status", 1, "chronyc 에 status 는 없어요. 서버 목록은 sources (시간 오차는 tracking)."]],
       { alt: ["chronyc sources"] }),
     I("시스템 시간을 지금 바로 맞추기", "chronyc makestep",
-      "makestep 은 시간이 많이 어긋났을 때 천천히 맞추지 않고 한 번에 맞춰요. 노션 풀이의 chronyc -a makestep 도 같은 뜻이에요 (-a 는 예전 옵션).",
+      "makestep 은 시간이 많이 어긋났을 때 천천히 맞추지 않고 한 번에 맞춰요. 원래 풀이의 chronyc -a makestep 도 같은 뜻이에요 (-a 는 예전 옵션).",
       "makestep = 한 번에 맞추기.",
       [["chronyd", 0, "chronyd 는 서비스 본체예요. 명령을 보내는 건 chronyc."], ["sources", 1, "sources 는 서버 상태를 보기만 해요."], ["step", 1, "하위 명령 이름은 makestep 이에요."]],
       { alt: ["chronyc -a makestep"] })
   ] },
 /* ───────────── 8 ───────────── */
-{ n: 8, t: "압축 보관", c: "/usr/local 을 tar.bz2 로", block: "42c4216a58e8816e8ff4d870553d222c",
+{ n: 8, t: "압축 보관", c: "/usr/local 을 tar.bz2 로",
   cond: "/usr/local 을 bzip2 로 압축해 /root/backup.tar.bz2 를 만드세요.",
   intro: "tar 는 여러 파일을 하나로 묶어요. 옵션 글자를 붙여 쓰는데 c 만들기, t 목록, x 풀기, f 파일 이름, v 과정 표시, 압축은 j(bzip2, .bz2), z(gzip, .gz), J(xz, .xz) 예요.",
   terms: [["tar c", "묶음 만들기 (create)"], ["tar t", "묶음 안 목록 보기"], ["tar x", "묶음 풀기 (extract)"], ["f", "tar: 다음에 오는 것이 파일 이름"], ["j", "tar: bzip2 압축 (.bz2)"], ["z", "tar: gzip 압축 (.gz)"], ["v", "tar: 과정 표시 (빼도 결과 같음)"]],
@@ -287,7 +285,7 @@ var LESSONS = [
       { opt: ["-h"] })
   ] },
 /* ───────────── 9 ───────────── */
-{ n: 9, t: "파일 찾아 복사", c: "natasha 소유 파일 모으기", block: "42c4216a58e88135959ec46dc7e6680f",
+{ n: 9, t: "파일 찾아 복사", c: "natasha 소유 파일 모으기",
   cond: "natasha 가 소유한 파일을 모두 찾아 /root/natashafiles 에 속성을 유지하며 복사하세요.",
   intro: "find 는 조건에 맞는 파일을 찾고, -exec 로 찾은 것마다 명령을 실행할 수 있어요. {} 자리에 찾은 경로가 들어가고 \\; 가 -exec 명령의 끝이에요. cp -a 는 권한, 주인, 시간까지 그대로 복사해요.",
   terms: [["find /", "루트(/)부터 전체에서 찾기"], ["-user", "find: 소유자 조건"], ["-exec", "find: 찾은 것마다 명령 실행"], ["{}", "find -exec: 찾은 경로가 들어갈 자리"], ["\\;", "find -exec: 명령의 끝"], ["cp -a", "속성(권한·주인·시간) 유지하며 복사"], ["mkdir -p", "폴더 만들기, 이미 있어도 오류 없음"]],
@@ -308,10 +306,10 @@ var LESSONS = [
       { opt: ["-a"] })
   ] },
 /* ───────────── 10 ───────────── */
-{ n: 10, t: "문자열 찾기", c: "ng 가 든 줄만 저장", block: "42c4216a58e88155a8e0d179ff001091",
+{ n: 10, t: "문자열 찾기", c: "ng 가 든 줄만 저장",
   cond: "iso_639_3.xml 에서 ng 가 든 줄을 원래 순서대로 /root/list 에 저장하세요.",
   intro: "grep 은 파일에서 특정 글자가 든 줄만 순서대로 뽑아요. 화면에 나올 결과를 > 로 파일에 저장할 수 있어요(기존 내용은 덮어씀). wc -l 은 줄 수를 세요.",
-  note: "원본 경로는 시험 문제에 적힌 것을 쓰세요. 아래 경로는 노션 풀이 기준이에요.",
+  note: "원본 경로는 시험 문제에 적힌 것을 쓰세요. 아래 경로는 원래 풀이 기준이에요.",
   terms: [["grep", "파일에서 글자가 든 줄만 뽑기"], [">", "결과를 파일로 저장 (덮어씀)"], ["|", "결과를 다음 명령에 넘기기"], ["wc -l", "줄 수 세기"], ["head", "앞부분 10줄 보기"], ["tail", "끝부분 10줄 보기"]],
   s: [
     I("iso_639_3.xml 에서 ng 가 든 줄을 /root/list 에 저장하기", "grep ng /usr/share/xml/iso-codes/iso_639_3.xml > /root/list",
@@ -331,10 +329,10 @@ var LESSONS = [
       { alt: ["head -10 /root/list", "head -n 10 /root/list"] })
   ] },
 /* ───────────── 11 ───────────── */
-{ n: 11, t: "웹 서버 82번 포트", c: "httpd, SELinux, 방화벽", block: "42c4216a58e88107a609f77ac9e6a5e4",
+{ n: 11, t: "웹 서버 82번 포트", c: "httpd, SELinux, 방화벽",
   cond: "웹 서버(httpd)가 82번 포트로 기존 페이지를 제공하게 하세요. SELinux 와 방화벽 때문에 막힌 것을 풀고, 부팅 때도 켜지게 하세요.",
   intro: "웹이 안 열리는 원인은 보통 네 곳이에요: 아파치 설정(Listen), SELinux 포트 라벨, SELinux 파일 라벨, 방화벽. SELinux 는 프로그램이 쓸 수 있는 포트와 파일에 이름표(라벨)를 붙여 지켜요. 82번은 웹용 라벨(http_port_t)이 없어서 semanage 로 등록해야 해요.",
-  note: "노션 풀이의 semanage fcontext -m 오류는 등록된 규칙이 없을 때 -m(수정)을 써서예요. 새 규칙은 -a(추가). 다만 /var/www/html 은 restorecon 만으로 보통 충분해요. 노션 풀이에서 vi index.html 로 새로 쓴 것은 연습용이고, 시험의 기존 파일은 고치지 않아요.",
+  note: "원래 풀이의 semanage fcontext -m 오류는 등록된 규칙이 없을 때 -m(수정)을 써서예요. 새 규칙은 -a(추가). 다만 /var/www/html 은 restorecon 만으로 보통 충분해요. 원래 풀이에서 vi index.html 로 새로 쓴 것은 연습용이고, 시험의 기존 파일은 고치지 않아요.",
   terms: [["httpd", "아파치 웹 서버 (패키지·서비스 이름)"], ["Listen", "httpd.conf: 웹 서버가 받을 포트"], ["getenforce", "SELinux 모드 확인 (Enforcing)"], ["semanage port -a", "SELinux 포트 라벨 추가"], ["http_port_t", "웹 서버용 포트 라벨"], ["httpd_sys_content_t", "웹 파일용 라벨"], ["restorecon -Rv", "파일 라벨을 기본값으로 되돌림"], ["firewall-cmd --permanent", "방화벽 설정을 영구 저장"], ["firewall-cmd --reload", "저장한 방화벽 설정 적용"]],
   s: [
     I("httpd 설치하기", "dnf -y install httpd",
@@ -360,9 +358,9 @@ var LESSONS = [
       "-a 추가, -t 라벨(type), -p 프로토콜, 마지막에 포트 번호.",
       [["boolean", 1, "boolean 은 SELinux 기능 스위치(on/off)를 다뤄요. 포트 라벨은 port."], ["-m", 2, "-m 은 이미 등록된 규칙을 고칠 때 써요. 82번은 처음 등록하니 -a."], ["httpd_sys_content_t", 4, "httpd_sys_content_t 는 웹 '파일'용 라벨이에요. 포트용은 http_port_t."], ["udp", 6, "웹(HTTP)은 TCP 를 써요."], ["fcontext", 1, "fcontext 는 파일 라벨 규칙이에요. 포트는 port."]]),
     I("새 파일 라벨 규칙 추가하기 (/var/www/html/file1 을 웹 파일로)", "semanage fcontext -a -t httpd_sys_content_t /var/www/html/file1",
-      "노션 풀이에서 오류가 난 부분이에요. 규칙이 없는 경로에 -m(수정)을 쓰면 오류가 나요. 새 규칙은 -a 로 추가하고, 그 다음 restorecon 으로 실제 파일에 적용해요.",
+      "원래 풀이에서 오류가 난 부분이에요. 규칙이 없는 경로에 -m(수정)을 쓰면 오류가 나요. 새 규칙은 -a 로 추가하고, 그 다음 restorecon 으로 실제 파일에 적용해요.",
       "-a 는 추가, -m 은 수정.",
-      [["boolean", 1, "boolean 은 SELinux 기능 스위치(on/off)를 다뤄요. 파일 라벨 규칙은 fcontext."], ["-m", 2, "-m 은 이미 있는 규칙을 고쳐요. 등록된 규칙이 없어서 노션 풀이처럼 오류가 나요. 새 규칙은 -a."], ["http_port_t", 4, "http_port_t 는 포트 라벨이에요. 파일은 httpd_sys_content_t."], ["port", 1, "port 는 포트 규칙이에요. 파일 라벨은 fcontext."]]),
+      [["boolean", 1, "boolean 은 SELinux 기능 스위치(on/off)를 다뤄요. 파일 라벨 규칙은 fcontext."], ["-m", 2, "-m 은 이미 있는 규칙을 고쳐요. 등록된 규칙이 없어서 원래 풀이처럼 오류가 나요. 새 규칙은 -a."], ["http_port_t", 4, "http_port_t 는 포트 라벨이에요. 파일은 httpd_sys_content_t."], ["port", 1, "port 는 포트 규칙이에요. 파일 라벨은 fcontext."]]),
     I("웹 폴더 파일의 SELinux 라벨 보기", "ls -Z /var/www/html",
       "ls -Z 는 파일마다 SELinux 라벨을 보여 줘요. httpd_sys_content_t 가 보여야 웹 서버가 읽을 수 있어요.",
       "대문자 -Z 는 SELinux 라벨(context).",
@@ -396,10 +394,10 @@ var LESSONS = [
       { alt: ["curl localhost:82"] })
   ] },
 /* ───────────── 12 ───────────── */
-{ n: 12, t: "자동 마운트", c: "autofs, /rhome", block: "42c4216a58e88136ba1aca598fb0e6d7",
+{ n: 12, t: "자동 마운트", c: "autofs, /rhome",
   cond: "remoteuser1 이 /rhome/remoteuser1 에 접근하면 materials.example.com:/rhome/remoteuser1 이 자동으로 마운트되고 쓰기도 되게 하세요.",
   intro: "마운트는 다른 저장 공간을 폴더에 붙이는 거예요. autofs 는 항상 붙여 두지 않고 폴더에 들어갈 때만 붙여요. /etc/auto.master 에 '어느 폴더는 어느 설정 파일을 볼지'를, 그 설정 파일(/etc/auto.rhome)에 '하위 폴더 이름, 옵션, 서버:경로'를 적어요.",
-  note: "노션 풀이는 su - remoteuser1 뒤 /home/remoteuser1 에서 확인했는데, 그러면 autofs 확인이 안 돼요. cd /rhome/remoteuser1 로 들어가서 확인해요.",
+  note: "원래 풀이는 su - remoteuser1 뒤 /home/remoteuser1 에서 확인했는데, 그러면 autofs 확인이 안 돼요. cd /rhome/remoteuser1 로 들어가서 확인해요.",
   terms: [["autofs", "접근할 때만 자동으로 마운트하는 서비스"], ["/etc/auto.master", "기준 폴더와 세부 설정 파일 연결"], ["/etc/auto.rhome", "하위 폴더, 옵션, 서버:경로"], ["-fstype=nfs", "파일 시스템 형식 NFS"], ["rw", "읽기와 쓰기"], ["서버:경로", "NFS 공유 위치 (콜론으로 구분)"], ["df -h", "마운트된 곳과 용량 보기"]],
   s: [
     I("autofs 설치하기", "dnf -y install autofs",
@@ -435,7 +433,7 @@ var LESSONS = [
     I("자동 마운트 확인을 위해 /rhome/remoteuser1 로 들어가기", "cd /rhome/remoteuser1",
       "autofs 는 폴더에 접근하는 순간 마운트해요. 들어가 보는 것이 확인의 시작이에요.",
       "cd = 폴더 이동.",
-      [["/home/remoteuser1", 1, "/home 은 일반 홈 폴더라 autofs 확인이 안 돼요 (노션 풀이의 실수)."], ["mount", 0, "mount 를 직접 하면 autofs 가 동작하는지 확인할 수 없어요."], ["ls", 0, "ls 도 접근이 되지만 '들어가기'는 cd 예요."]]),
+      [["/home/remoteuser1", 1, "/home 은 일반 홈 폴더라 autofs 확인이 안 돼요 (원래 풀이의 실수)."], ["mount", 0, "mount 를 직접 하면 autofs 가 동작하는지 확인할 수 없어요."], ["ls", 0, "ls 도 접근이 되지만 '들어가기'는 cd 예요."]]),
     I("지금 폴더(.)가 어디서 마운트됐는지 보기", "df -h .",
       "df 는 마운트된 곳과 용량을 보여 줘요. 점(.)은 지금 폴더예요. materials.example.com:/rhome/remoteuser1 이 보이면 성공이에요.",
       "점(.) = 지금 폴더.",
@@ -443,10 +441,10 @@ var LESSONS = [
       { opt: ["-h"] })
   ] },
 /* ───────────── 13 ───────────── */
-{ n: 13, t: "sudo 설정", c: "sysmgrs 는 비밀번호 없이", block: "42c4216a58e881bd8951c9abfda30b3b",
+{ n: 13, t: "sudo 설정", c: "sysmgrs 는 비밀번호 없이",
   cond: "sysmgrs 그룹의 사용자가 비밀번호 없이 sudo 로 관리자 명령을 쓸 수 있게 하세요.",
   intro: "sudo 는 일반 사용자가 관리자(root) 권한으로 명령 하나를 실행하게 해요. 누가 무엇을 할 수 있는지는 /etc/sudoers 나 /etc/sudoers.d/ 안의 파일에 적어요. 문법이 틀리면 sudo 가 막힐 수 있어서 visudo 로 편집해요.",
-  note: "노션 풀이는 visudo(/etc/sudoers)와 /etc/sudoers.d/sysmgrs 두 곳에 적었지만 한 곳이면 충분해요.",
+  note: "원래 풀이는 visudo(/etc/sudoers)와 /etc/sudoers.d/sysmgrs 두 곳에 적었지만 한 곳이면 충분해요.",
   terms: [["visudo", "문법 검사를 해 주는 sudoers 편집기"], ["visudo -f", "편집할 파일 지정"], ["visudo -c", "sudoers 문법 검사"], ["%그룹", "sudoers: 그룹 표시"], ["ALL=(ALL)", "어느 호스트에서든, 어느 사용자로든"], ["NOPASSWD:", "비밀번호를 묻지 않음"], ["su -", "다른 사용자로 로그인 전환"], ["/etc/shadow", "root 만 읽는 암호 파일"]],
   s: [
     I("문법 검사가 되는 편집기로 /etc/sudoers.d/sysmgrs 파일 만들기", "visudo -f /etc/sudoers.d/sysmgrs",
@@ -472,10 +470,10 @@ var LESSONS = [
       [["su", 0, "su cat ... 은 'cat' 이라는 사용자로 바꾸려 해요. 명령 하나를 관리자로 실행하는 건 sudo."], ["/etc/passwd", 2, "/etc/passwd 는 누구나 읽을 수 있어서 시험이 안 돼요. root 만 읽는 /etc/shadow 로 확인해요."], ["visudo", 0, "visudo 는 sudoers 편집기예요."]])
   ] },
 /* ───────────── 14 ───────────── */
-{ n: 14, t: "컨테이너 이미지", c: "podman build, wallah", block: "42c4216a58e881bc96e1ef2ba80bc166",
+{ n: 14, t: "컨테이너 이미지", c: "podman build, wallah",
   cond: "wallah 사용자로 http://classroom/Containerfile 을 받아 이름이 pdf 인 컨테이너 이미지를 만드세요.",
   intro: "컨테이너는 프로그램과 실행 환경을 통째로 묶은 상자예요. 설계서(Containerfile)를 보고 이미지를 만들어요. RHEL 9 은 docker 대신 podman 을 쓰고 container-tools 패키지에 들어 있어요. 일반 사용자로 만들 땐 ssh 로 접속해야 해요.",
-  note: "노션 풀이는 다운로드가 실패한 상태에서 빌드해 오류가 났어요. 받은 파일이 있는지 ls 로 확인한 뒤 빌드해요.",
+  note: "원래 풀이는 다운로드가 실패한 상태에서 빌드해 오류가 났어요. 받은 파일이 있는지 ls 로 확인한 뒤 빌드해요.",
   terms: [["container-tools", "podman 등 컨테이너 도구 묶음"], ["podman build", "Containerfile 로 이미지 만들기"], ["-t", "podman build: 이미지 이름(tag)"], [".", "지금 폴더 (빌드 위치)"], ["podman images", "이미지 목록"], ["wget", "주소의 파일을 내려받기"], ["ssh 사용자@호스트", "그 사용자로 원격 로그인"]],
   s: [
     I("컨테이너 도구 묶음 설치하기", "dnf -y install container-tools",
@@ -510,10 +508,10 @@ var LESSONS = [
       { alt: ["podman image ls", "podman image list"] })
   ] },
 /* ───────────── 15 ───────────── */
-{ n: 15, t: "root 비밀번호 복구", c: "rd.break 로 재설정", block: "42c4216a58e8818f900dd52531f4f87e",
+{ n: 15, t: "root 비밀번호 복구", c: "rd.break 로 재설정",
   cond: "node2 의 root 비밀번호를 flectrag 로 설정하세요 (지금 비밀번호는 몰라요).",
   intro: "비밀번호를 모르면 로그인 전에 멈춰서 바꿔야 해요. 부팅 메뉴(GRUB)에서 e 를 눌러 linux 로 시작하는 줄 끝에 rd.break 를 넣고 Ctrl+X 로 부팅하면 복구 셸이 나와요. 실제 시스템은 /sysroot 에 읽기 전용으로 붙어 있어요.",
-  note: "노션 풀이의 passwd flectrag 는 flectrag 라는 '계정'의 비밀번호를 바꾸는 명령이에요. 문제는 root 비밀번호를 flectrag 로 바꾸는 것이니 passwd root 후 새 비밀번호로 flectrag 를 입력해요. rd.break 방식의 끝은 exit 두 번이에요.",
+  note: "원래 풀이의 passwd flectrag 는 flectrag 라는 '계정'의 비밀번호를 바꾸는 명령이에요. 문제는 root 비밀번호를 flectrag 로 바꾸는 것이니 passwd root 후 새 비밀번호로 flectrag 를 입력해요. rd.break 방식의 끝은 exit 두 번이에요.",
   terms: [["rd.break", "부팅 초기에 멈춰 복구 셸로 들어가는 옵션"], ["init=/bin/sh", "다른 방법: 셸로 바로 부팅"], ["remount,rw", "읽기 전용을 쓰기 가능으로 다시 붙이기"], ["/sysroot", "rd.break 에서 실제 시스템이 붙은 곳"], ["chroot", "루트 폴더를 바꿔 실제 시스템 안으로 들어감"], ["/.autorelabel", "다음 부팅 때 SELinux 라벨 다시 붙이기"]],
   s: [
     I("GRUB 편집 화면: linux 로 시작하는 줄 맨 끝에 넣을 말", "rd.break",
@@ -531,7 +529,7 @@ var LESSONS = [
     I("root 비밀번호를 바꾸기 (새 비밀번호 flectrag 는 다음 입력 창에)", "passwd root",
       "passwd 뒤에는 계정 이름이 와요. 실행 후 새 비밀번호 flectrag 를 두 번 입력해요.",
       "passwd 계정이름.",
-      [["flectrag", 1, "passwd flectrag 는 flectrag 라는 계정의 비밀번호를 바꾸려 해요 (노션 풀이의 실수). 계정은 root, flectrag 는 입력 창에."], ["password", 0, "명령 이름은 passwd 예요."], ["sysroot", 1, "계정 이름은 root 예요."]],
+      [["flectrag", 1, "passwd flectrag 는 flectrag 라는 계정의 비밀번호를 바꾸려 해요 (원래 풀이의 실수). 계정은 root, flectrag 는 입력 창에."], ["password", 0, "명령 이름은 passwd 예요."], ["sysroot", 1, "계정 이름은 root 예요."]],
       { alt: ["passwd"] }),
     I("다음 부팅 때 SELinux 라벨을 다시 붙이도록 예약하기", "touch /.autorelabel",
       "비밀번호 파일을 SELinux 모르게 고쳤으니 라벨이 어긋나요. 루트에 /.autorelabel 빈 파일을 두면 다음 부팅 때 라벨을 다시 붙여요. 빠뜨리면 로그인이 안 될 수 있어요.",
@@ -547,10 +545,10 @@ var LESSONS = [
       [["chroot", 0, "chroot 는 루트 폴더를 바꾸는 명령이라 -o 옵션이 없어요. 다시 붙이기는 mount."], ["/sysroot", 3, "init=/bin/sh 방식에는 /sysroot 가 없어요. 실제 시스템이 바로 / 에 있어요."], ["remount,ro", 2, "ro 는 읽기 전용이에요."], ["umount", 0, "umount 는 떼어 내기예요."]])
   ] },
 /* ───────────── 16 ───────────── */
-{ n: 16, t: "논리 볼륨 만들기", c: "wgroup/wshare, ext4", block: "42c4216a58e8813880eecfc197e97898",
+{ n: 16, t: "논리 볼륨 만들기", c: "wgroup/wshare, ext4",
   cond: "/dev/sdb 로 VG wgroup(PE 8MiB)을 만들고, 그 안에 50 extents 크기의 LV wshare 를 만들어 ext4 로 포맷한 뒤 /mnt/wshare 에 부팅 때마다 마운트되게 하세요.",
   intro: "LVM 은 디스크를 블록처럼 쌓아 쓰는 방법이에요. 파티션 → PV(재료) → VG(재료를 모은 통) → LV(통에서 떼어 낸 볼륨) → 파일 시스템 → 마운트 순서로 만들어요. PE 는 VG 안의 한 칸 크기이고, -l 은 칸 수, -L 은 크기예요. 8MiB × 50칸 = 400MiB.",
-  note: "노션 풀이는 fstab 에 PV(LVM2_member)의 UUID 를 적었는데, 마운트에는 파일 시스템(LV)의 UUID 가 필요해요. blkid /dev/wgroup/wshare 로 확인하거나 장치 경로를 적고, 재부팅 전에 mount -a 로 시험해요.",
+  note: "원래 풀이는 fstab 에 PV(LVM2_member)의 UUID 를 적었는데, 마운트에는 파일 시스템(LV)의 UUID 가 필요해요. blkid /dev/wgroup/wshare 로 확인하거나 장치 경로를 적고, 재부팅 전에 mount -a 로 시험해요.",
   terms: [["lsblk", "디스크와 파티션 구조 보기"], ["fdisk", "파티션 만들기 (n 새로, t 종류, w 저장)"], ["8e", "fdisk: Linux LVM 종류 코드"], ["pvcreate", "파티션을 PV(LVM 재료)로"], ["vgcreate -s", "VG 만들기, -s 는 PE(한 칸) 크기"], ["lvcreate -l", "LV 만들기, 소문자 l 은 칸 수"], ["mkfs.ext4", "ext4 로 포맷"], ["/etc/fstab", "부팅 때 마운트할 목록"], ["mount -a", "fstab 내용을 지금 시험 마운트"]],
   s: [
     I("디스크와 파티션 구조 보기", "lsblk",
@@ -590,14 +588,14 @@ var LESSONS = [
       "/dev/VG/LV.",
       [["mkfs.xfs", 0, "문제는 ext4 예요."], ["/dev/sdb1", 1, "파일 시스템은 PV 가 아니라 LV(/dev/wgroup/wshare)에 만들어요."], ["mkfs.vfat", 0, "vfat 은 FAT32 계열이에요. 문제는 ext4."]]),
     I("마운트할 폴더 /mnt/wshare 만들기", "mkdir -p /mnt/wshare",
-      "마운트 위치(폴더)가 없으면 mount 가 실패해요 (노션 풀이의 mount point does not exist).",
+      "마운트 위치(폴더)가 없으면 mount 가 실패해요 (원래 풀이의 mount point does not exist).",
       "-p 는 이미 있어도 오류 없음.",
       [["touch", 0, "마운트 위치는 파일이 아니라 폴더예요."], ["mount", 0, "폴더가 먼저 있어야 마운트할 수 있어요."], ["-d", 1, "mkdir 에 -d 옵션은 없어요."]],
       { opt: ["-p"] }),
     I("LV 의 UUID 확인하기 (fstab 에 UUID 로 적고 싶을 때)", "blkid /dev/wgroup/wshare",
       "blkid 는 장치의 UUID 와 형식을 보여 줘요. 꼭 LV 경로를 줘야 ext4 의 UUID 가 나와요.",
       "LV 경로를 줘요.",
-      [["/dev/sdb1", 1, "/dev/sdb1 은 PV 라 LVM2_member UUID 가 나와요. 그걸 fstab 에 쓰면 마운트가 실패해요 (노션 풀이의 실수)."], ["lsblk", 0, "lsblk 는 기본으로 UUID 를 안 보여 줘요."], ["pvcreate", 0, "pvcreate 는 PV 를 만드는 명령이에요."]]),
+      [["/dev/sdb1", 1, "/dev/sdb1 은 PV 라 LVM2_member UUID 가 나와요. 그걸 fstab 에 쓰면 마운트가 실패해요 (원래 풀이의 실수)."], ["lsblk", 0, "lsblk 는 기본으로 UUID 를 안 보여 줘요."], ["pvcreate", 0, "pvcreate 는 PV 를 만드는 명령이에요."]]),
     I("/etc/fstab 에 적는 줄: wshare 를 /mnt/wshare 에 ext4 로 (장치 경로로)", "/dev/wgroup/wshare /mnt/wshare ext4 defaults 0 0",
       "fstab 은 '장치 마운트위치 형식 옵션 덤프 검사순서' 여섯 칸이에요.",
       "장치 폴더 형식 defaults 0 0.",
@@ -617,8 +615,8 @@ var LESSONS = [
       [["du", 0, "du 는 폴더가 차지한 용량이에요."], ["free", 0, "free 는 메모리예요."], ["-i", 1, "-i 는 inode 개수예요."]])
   ] },
 /* ───────────── 17 ───────────── */
-{ n: 17, t: "볼륨 늘리기", c: "lvextend -r", block: "42c4216a58e8813dba5dfef06e24570f",
-  cond: "논리 볼륨과 파일 시스템을 230MiB 로 늘리세요 (213~243MiB 허용). 문제의 볼륨 이름은 vo, 노션 풀이 실습에서는 /dev/wgroup1/wshare1 이에요.",
+{ n: 17, t: "볼륨 늘리기", c: "lvextend -r",
+  cond: "논리 볼륨과 파일 시스템을 230MiB 로 늘리세요 (213~243MiB 허용). 문제의 볼륨 이름은 vo, 원래 풀이 실습에서는 /dev/wgroup1/wshare1 이에요.",
   intro: "LV 는 데이터를 그대로 두고 크기를 늘릴 수 있어요. 볼륨만 늘리면 안의 파일 시스템은 그대로라서 -r 로 함께 늘려요. -L 230M 은 '최종 230MiB', -L +230M 은 '230MiB 더하기'예요. PE 단위로 올림돼서 232MiB 가 될 수 있어요.",
   note: "시험에서는 문제의 볼륨 경로(vo 가 들어간 경로)로 바꿔 입력하세요.",
   terms: [["lvs", "LV 목록과 크기"], ["lvextend", "LV 늘리기"], ["-L 230M", "최종 크기 230MiB"], ["-L +230M", "230MiB 더하기"], ["-r", "파일 시스템도 함께 늘리기"], ["df -h", "파일 시스템 크기 확인"]],
@@ -639,10 +637,10 @@ var LESSONS = [
       [["du", 0, "du 는 폴더가 차지한 용량이에요. 파일 시스템 크기는 df."], ["free", 0, "free 는 메모리예요."], ["-i", 1, "-i 는 inode 개수예요."]])
   ] },
 /* ───────────── 18 ───────────── */
-{ n: 18, t: "FAT32 볼륨", c: "qagroup/qa, vfat", block: "42c4216a58e881acb088d2f2375cd959",
+{ n: 18, t: "FAT32 볼륨", c: "qagroup/qa, vfat",
   cond: "VG qagroup(PE 16MiB)에 60 extents 크기의 LV qa 를 만들어 vfat 으로 포맷하고 /mnt/qa 에 부팅 때마다 마운트되게 하세요.",
   intro: "문제 16과 순서는 같고 PE 크기와 파일 시스템만 달라요. 16MiB × 60칸 = 960MiB. vfat 은 FAT32 계열 파일 시스템이에요.",
-  note: "/dev/sdd 는 노션 풀이 실습의 빈 디스크예요. lsblk 로 먼저 확인하세요. fstab 에 PV 의 UUID 를 적은 노션 풀이는 문제 16과 같은 이유로 고쳐야 해요.",
+  note: "/dev/sdd 는 원래 풀이 실습의 빈 디스크예요. lsblk 로 먼저 확인하세요. fstab 에 PV 의 UUID 를 적은 원래 풀이는 문제 16과 같은 이유로 고쳐야 해요.",
   terms: [["vgcreate -s 16M", "PE 크기 16MiB"], ["lvcreate -l 60", "60칸 = 960MiB"], ["mkfs.vfat", "FAT32 계열로 포맷"], ["vfat", "fstab 에 쓰는 FAT 형식 이름"], ["systemctl daemon-reload", "fstab 변경을 systemd 에 알림"], ["mount -a", "fstab 내용을 지금 시험"]],
   s: [
     I("/dev/sdd 에 파티션 만들기 시작", "fdisk /dev/sdd",
@@ -683,7 +681,7 @@ var LESSONS = [
       [["fat32", 2, "fstab 의 형식 이름은 vfat 이에요."], ["ext4", 2, "포맷한 형식(vfat)과 같아야 해요."], ["/dev/sdd1", 0, "PV 는 직접 마운트할 수 없어요. LV 경로."]],
       C(["/dev/mapper/qagroup-qa /mnt/qa vfat defaults 0 0"])),
     I("fstab 을 바꾼 걸 systemd 에 알리기", "systemctl daemon-reload",
-      "노션 풀이처럼 fstab 을 고친 뒤 daemon-reload.",
+      "원래 풀이처럼 fstab 을 고친 뒤 daemon-reload.",
       "daemon-reload.",
       [["reload", 1, "reload 뒤에는 서비스 이름이 필요해요."], ["restart", 1, "restart 뒤에는 서비스 이름이 필요해요."], ["mount", 0, "mount daemon-reload 는 없는 사용법이에요."]]),
     I("재부팅 전에 fstab 내용대로 지금 마운트해 보기", "mount -a",
@@ -692,10 +690,10 @@ var LESSONS = [
       [["-A", 1, "대문자 -A 는 mount 에 없어요."], ["umount", 0, "umount 는 떼어 내기예요."], ["-o", 1, "-o 는 옵션을 줄 때 써요."]])
   ] },
 /* ───────────── 19 ───────────── */
-{ n: 19, t: "스왑 추가", c: "512MiB swap 파티션", block: "42c4216a58e881cb90d1dc65822d383d",
+{ n: 19, t: "스왑 추가", c: "512MiB swap 파티션",
   cond: "512MiB swap 파티션을 추가하고 부팅 때 자동으로 켜지게 하세요. 기존 swap 은 그대로 둬요.",
   intro: "swap 은 메모리(RAM)가 모자랄 때 디스크를 대신 쓰는 공간이에요. 파티션을 만들고(fdisk, 종류 82) → mkswap 으로 swap 형식으로 만들고 → fstab 에 적고 → swapon 으로 켜요.",
-  note: "노션 풀이는 파티션이 512MiB 라고 나오는데 swapon 결과 크기가 약 10GiB 예요. lsblk 와 swapon --show 로 실제 크기를 확인하세요. fdisk 에서 +512M 을 빠뜨리면 남은 공간 전부가 파티션이 돼요.",
+  note: "원래 풀이는 파티션이 512MiB 라고 나오는데 swapon 결과 크기가 약 10GiB 예요. lsblk 와 swapon --show 로 실제 크기를 확인하세요. fdisk 에서 +512M 을 빠뜨리면 남은 공간 전부가 파티션이 돼요.",
   terms: [["82", "fdisk: Linux swap 종류 코드"], ["+512M", "fdisk: 시작에서 512MiB 크기만큼"], ["mkswap", "swap 형식으로 만들기"], ["swapon -a", "fstab 의 swap 모두 켜기"], ["swapon --show", "켜진 swap 장치와 크기"], ["none", "fstab: swap 은 마운트 폴더가 없음"], ["free -h", "메모리와 swap 합계"]],
   s: [
     I("/dev/sde 에 파티션 만들기 시작", "fdisk /dev/sde",
@@ -735,10 +733,10 @@ var LESSONS = [
       [["df", 0, "df 는 디스크 파일 시스템 용량이에요."], ["top", 0, "top 은 프로세스 목록이 주인공이에요."], ["-l", 1, "-l 은 low/high 메모리 통계예요. 보기 쉬운 단위는 -h."]])
   ] },
 /* ───────────── 20 ───────────── */
-{ n: 20, t: "성능 프로파일", c: "tuned 권장값", block: "42c4216a58e881e898bec83a903611b3",
+{ n: 20, t: "성능 프로파일", c: "tuned 권장값",
   cond: "시스템이 권장하는 tuned 프로파일을 선택해 기본값으로 설정하세요.",
   intro: "tuned 는 서버 용도에 맞는 성능 설정 묶음(프로파일)을 적용해요. tuned-adm recommend 가 권장값을 알려 주고, tuned-adm profile 로 적용해요.",
-  note: "노션 풀이는 권장값이 atomic-guest 로 나왔는데 virtual-guest 를 적용했어요. recommend 에 나온 값을 적용하세요 (시험에서는 virtual-guest 가 나온다고 적혀 있어요).",
+  note: "원래 풀이는 권장값이 atomic-guest 로 나왔는데 virtual-guest 를 적용했어요. recommend 에 나온 값을 적용하세요 (시험에서는 virtual-guest 가 나온다고 적혀 있어요).",
   terms: [["tuned", "성능 프로파일 서비스"], ["tuned-adm", "tuned 를 조작하는 명령"], ["recommend", "tuned-adm: 권장 프로파일 보기"], ["profile", "tuned-adm: 프로파일 적용"], ["active", "tuned-adm: 지금 적용된 프로파일"], ["virtual-guest", "가상 머신 안의 서버용 프로파일"]],
   s: [
     I("tuned 설치하기", "dnf -y install tuned",
@@ -757,7 +755,7 @@ var LESSONS = [
     I("권장값이 virtual-guest 로 나왔을 때 적용하기", "tuned-adm profile virtual-guest",
       "profile 뒤에 recommend 에서 본 이름을 써요.",
       "profile 이름.",
-      [["set", 1, "tuned-adm 에 set 은 없어요. 적용은 profile."], ["virtual-host", 2, "virtual-host 는 가상 머신을 '돌리는' 서버용이에요. 권장값 virtual-guest 를 써요."], ["atomic-guest", 2, "권장값으로 나온 값을 써요. 이 문제의 권장값은 virtual-guest (노션 풀이의 혼동)."]]),
+      [["set", 1, "tuned-adm 에 set 은 없어요. 적용은 profile."], ["virtual-host", 2, "virtual-host 는 가상 머신을 '돌리는' 서버용이에요. 권장값 virtual-guest 를 써요."], ["atomic-guest", 2, "권장값으로 나온 값을 써요. 이 문제의 권장값은 virtual-guest (원래 풀이의 혼동)."]]),
     I("지금 적용된 프로파일 확인하기", "tuned-adm active",
       "active 의 값이 recommend 의 값과 같으면 성공이에요.",
       "active = 지금 값.",
@@ -770,7 +768,7 @@ LESSONS.forEach(function (l) {
   l.s.forEach(function (it, i) { it.id = l.n + "-" + (i + 1); it.n = l.n; });
 });
 
-if (typeof module !== "undefined" && module.exports) module.exports = { LESSONS: LESSONS, UNITS: UNITS, NOTION_PAGE: NOTION_PAGE, NOTION_GUIDE: NOTION_GUIDE };
+if (typeof module !== "undefined" && module.exports) module.exports = { LESSONS: LESSONS, UNITS: UNITS };
 
 /* 여러 문제에 두루 나오는 명령·옵션 (힌트 2와 용어 사전의 '공통 명령'에 씀) */
 var GLOSS = [

@@ -1,0 +1,14 @@
+
+# 원본 캐릭터 그림 (tools/cutout.py 입력). 결과는 assets/chars/ 에 커밋
+assets/raw/*
+!assets/raw/README.md
+# 중간 PNG (앱은 webp 사용)
+assets/chars/*.png
+# 시험 문제 캡처는 공개 빌드에 넣지 않음 (로컬·zip 전용, 초대 사용자는 서버에서 받음)
+assets/problems/
+# 원본 폰트(2MB)는 커밋하지 않음 — tools/font-subset.py 입력
+assets/fonts/*.ttf
+assets/fonts/mplus/*.ttf
+assets/fonts/mplus/*.ttf
+# 관리자 테스트판 (tools/build-admin.py 결과)
+dist-admin/
