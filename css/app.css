@@ -706,6 +706,7 @@ h3.icb, .qlabel.icb { display: flex; justify-content: flex-start; }
 .hint code { overflow-wrap: anywhere; word-break: break-all; }
 /* v19 최종 평가 · 복습 탭 */
 .gearbub { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; white-space: nowrap; padding: 4px 10px 4px 6px; border-radius: 14px; background: #fff7d6; color: #7a4b00; border: 2px solid #f2b705; font-size: 13px; box-shadow: 0 3px 0 rgba(0,0,0,.08); z-index: 2; animation: bubbob 1.6s ease-in-out infinite; }
+.node.hasbub { margin-top: 46px; }
 .gearbub::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -6px; border: 6px solid transparent; border-top-color: #f2b705; }
 .gearbub img, .gearbub svg { width: 26px; height: 26px; }
 @keyframes bubbob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -3px); } }

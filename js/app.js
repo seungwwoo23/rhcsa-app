@@ -11,7 +11,7 @@
   function fresh() {
     return { v: 1, xp: 0, hearts: MAXH, heartAt: Date.now(), streak: 0, lastDay: "", today: "", todayXp: 0,
       done: {}, unitDone: {}, miss: {}, equip: [], seenOpen: false, nickAsked: false,
-      bestStreak: 0, freezes: 0, freezeNote: 0, chestDay: "", badges: {}, hardXp: 0, hardDone: {}, hardNote: {}, seenEnd: false, stage: null, av: AV.fresh(), set: { theme: "light", typing: false, unlockAll: false, sound: true, hardMap: false, hardTried: false } };
+      bestStreak: 0, freezes: 0, freezeNote: 0, chestDay: "", badges: {}, hardXp: 0, hardDone: {}, hardNote: {}, seenEnd: false, stage: null, av: AV.fresh(), set: { theme: "light", th1: 1, typing: false, unlockAll: false, sound: true, hardMap: false, hardTried: false } };
   }
   var S = fresh();
   /* 효과음: 설정에서 끌 수 있음. 조각·선택지·짝 버튼을 누르면 짧은 탭 소리 */
@@ -23,7 +23,7 @@
   function load() {
     try {
       var d = JSON.parse(localStorage.getItem(KEY));
-      if (d && d.v === 1) { var f = fresh(); for (var k in f) if (d[k] == null) d[k] = f[k]; for (var s in f.set) if (d.set[s] == null) d.set[s] = f.set[s]; S = d; }
+      if (d && d.v === 1) { if (d.set && !d.set.th1 && d.set.theme === "system") d.set.theme = "light";   /* 옛 버전의 기본값(기기 설정)은 한 번만 라이트로 */ var f = fresh(); for (var k in f) if (d[k] == null) d[k] = f[k]; for (var s in f.set) if (d.set[s] == null) d.set[s] = f.set[s]; S = d; }
     } catch (e) { S = fresh(); }
     migrateGear();
     S.av = AV.norm(S.av);
@@ -456,8 +456,8 @@
       /* 유닛 레슨을 다 끝냈고 아직 못 깬 최종 평가: 노드 위에 장비 말풍선 */
       /* 장비 말풍선이 있으면 그게 '시작!' 표시를 대신함 (겹치지 않게) */
       if (gearHint) { var st0 = fe.querySelector(".start"); if (st0) st0.remove(); }
-      if (ok) { fe.append(examPrize(ui, true)); fe.setAttribute("aria-label", fe.getAttribute("aria-label") + ", " + examSay(ui)); }
-      if (gearHint) fe.prepend(h("span", { class: "gearbub", "aria-hidden": "true" }, [Mascot.icon(Mascot.items[ui].id, 26), h("b", { text: "여기를 깨면 장비 획득!" })]));
+      if (ok) { fe.setAttribute("aria-label", fe.getAttribute("aria-label") + ", " + examSay(ui)); }
+      if (gearHint) fe.classList.add("hasbub"), fe.prepend(h("span", { class: "gearbub", "aria-hidden": "true" }, [Mascot.icon(Mascot.items[ui].id, 26), h("b", { text: "여기를 깨면 장비 획득!" })]));
       if (examNext) curEl = fe;
       p.append(fe);
       var dn = DECO[ui % DECO.length], da = Assets.A["deco." + dn];
