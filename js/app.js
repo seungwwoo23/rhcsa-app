@@ -194,9 +194,10 @@
       var im = this; if (tried) return; tried = true;
       var a = Net.acct(), pn = p.id.replace("problem.", "");
       function note(t) {
-        var pv = im.closest(".pv"), z = pv && pv.nextElementSibling;
+        var pv = im.closest(".pv"), z = pv && pv.nextElementSibling, pc = im.closest(".probcard");
         if (im.parentNode) im.replaceWith(h("p", { class: "sub probnote", text: t }));
         if (z && z.classList.contains("btn") && pv && !pv.querySelector("img")) z.remove();
+        if (pc && !pc.querySelector("img")) { var pb = pc.querySelector(".btn"); if (pb) pb.remove(); }
       }
       if (!a || !a.invited) return note("🔒 문제 캡처는 초대 링크로 들어온 사람만 볼 수 있어요. 아래 요약 글로 풀어 보세요.");
       Net.problem(pn).then(function (u) { im.src = u; }, function (e) { note(/NOT_INVITED/.test(e.message) ? "🔒 문제 캡처는 초대 링크로 들어온 사람만 볼 수 있어요." : "그림을 불러오지 못했어요. 인터넷 연결을 확인해 주세요."); });
