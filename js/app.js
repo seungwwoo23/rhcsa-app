@@ -1937,6 +1937,23 @@
   }
 
   /* ───── 설정 ───── */
+  /* 앱으로 설치: 크롬은 설치 창을 바로 띄우고, 안 되면 방법을 글로 안내 */
+  var installEvt = null;
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); installEvt = e; });
+  window.addEventListener("appinstalled", function () { installEvt = null; toast("📲 홈 화면에 팽수링고를 설치했어요!"); });
+  function isApp() { return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true; }
+  function installCard() {
+    var c = h("div", { class: "card" }, [h("h3", { text: "📲 앱으로 설치" })]);
+    if (isApp()) { c.append(h("p", { class: "sub", text: "지금 앱으로 쓰고 있어요. 홈 화면의 팽수 아이콘으로 바로 들어올 수 있어요." })); return c; }
+    var ua = navigator.userAgent || "", kakao = /KAKAOTALK/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua);
+    c.append(h("p", { class: "sub", text: "홈 화면에 팽수 아이콘을 만들어 두면 주소 없이 바로 열려요." }));
+    if (installEvt && !kakao) c.append(h("button", { class: "btn primary", style: "margin-top:8px", text: "홈 화면에 설치", onclick: function () {
+      var e = installEvt; installEvt = null; e.prompt(); (e.userChoice || Promise.resolve()).then(function () { settings(); }); } }));
+    else c.append(h("p", { class: "sub", style: "margin-top:6px", text: kakao ? "카카오톡 안에서는 설치가 안 돼요. 오른쪽 아래 점 세 개 메뉴에서 '다른 브라우저로 열기'로 크롬이나 사파리에서 연 다음 여기서 설치해 주세요."
+      : ios ? "사파리 아래쪽의 공유 버튼을 누르고 '홈 화면에 추가'를 눌러 주세요."
+      : "크롬 오른쪽 위 점 세 개 메뉴에서 '홈 화면에 추가' 또는 '앱 설치'를 눌러 주세요." }));
+    return c;
+  }
   function settings() {
     var s = screen("tabbed");
     s.append(statsBar(), h("h1", { text: "설정" }));
@@ -1946,6 +1963,7 @@
     });
     s.append(accountCard());
     s.append(h("div", { class: "card" }, [h("h3", { text: "화면 테마" }), seg]));
+    s.append(installCard());
     function toggle(key, title, desc) {
       var id = "opt-" + key;
       var cb = h("input", { type: "checkbox", id: id, checked: S.set[key] ? true : null, onchange: function () { S.set[key] = cb.checked; save(); toast(title + (cb.checked ? " 켬" : " 끔")); if (key === "sound" && cb.checked) Sfx.play("ok"); } });
