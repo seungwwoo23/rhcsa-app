@@ -327,6 +327,9 @@ pre.conf { font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywh
 .rrow .rs b { color: var(--xp); }
 .rrow .rs small { color: var(--mute); font-size: 12px; }
 .rrow.me { border: 2px solid var(--accent); background: var(--soft); }
+.rface { flex: none; vertical-align: middle; margin-right: 6px; }
+.rankhead .rface { margin-right: 0; }
+.rankhead .rkme { flex: 1; min-width: 0; }
 /* 완료 화면 보너스, 상자, 배지 */
 .bonuslist { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .bonuslist li { display: flex; justify-content: space-between; gap: 8px; }

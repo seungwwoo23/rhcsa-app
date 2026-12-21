@@ -59,7 +59,11 @@
     a = a || acct(); if (!a) return Promise.resolve(null);
     return rpc("me", { p_id: a.id, p_token: a.token }).then(function (d) { return one(d) || null; });
   }
-  function leaderboard(n) { return rpc("leaderboard", { p_limit: n || 50 }).then(function (d) { return Array.isArray(d) ? d : []; }); }
+  /* leaderboard2 는 입은 옷(look)까지 줌. 서버에 아직 없으면 예전 것으로 */
+  function leaderboard(n) {
+    function arr(d) { return Array.isArray(d) ? d : []; }
+    return rpc("leaderboard2", { p_limit: n || 50 }).then(arr, function () { return rpc("leaderboard", { p_limit: n || 50 }).then(arr); });
+  }
   /* 점수 보내기: 최소 20초 간격으로 묶고, 실패는 조용히 넘김 */
   var lastSent = 0, timer = null, pending = null, GAP = 20000;
   function submit(stats, now) {
@@ -70,6 +74,7 @@
     timer = setTimeout(function () {
       timer = null; lastSent = Date.now(); var s = pending; pending = null;
       rpc("submit_score", { p_id: a.id, p_token: a.token, p_xp: s.xp | 0, p_lessons: s.lessons | 0, p_streak: s.streak | 0, p_best: s.best | 0, p_hard: s.hard | 0 }).catch(function () {});
+      if (s.look) rpc("submit_look", { p_id: a.id, p_token: a.token, p_look: String(s.look).slice(0, 48) }).catch(function () {});
     }, wait);
   }
   /* 문제 캡처: 초대된 사용자만 서버에서 받아 세션 동안 메모리 캐시 */

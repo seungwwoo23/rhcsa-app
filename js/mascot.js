@@ -62,7 +62,7 @@
     s.className = "mascot m-" + (m || "idle") + " w-" + who + (cls ? " " + cls : "");
     s.style.width = s.style.height = size + "px";
     s.setAttribute("aria-hidden", "true");
-    var html = "", run = [], ls = layers(who, m, opt.stage);
+    var html = "", run = [], ls = opt.look && hasSrc(opt.look) ? [opt.look] : layers(who, m, opt.stage);   /* opt.look: 다른 사람 모습 (랭킹) */
     /* 그림 한 장(PNG/WebP)일 때: 표정 그림이 없으면 CSS 모션(fx-happy·sad·cheer), 작으면(≤64px) 상반신 위주로 */
     if (ls.length === 1 && A[ls[0]] && A[ls[0]].src) {
       s.classList.add("art");

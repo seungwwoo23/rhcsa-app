@@ -1433,7 +1433,7 @@
   }
 
   /* ───── 계정·랭킹 ───── */
-  function stats() { return { xp: S.xp, lessons: Object.keys(S.done).length, streak: S.streak, best: S.bestStreak || S.streak, hard: S.hardXp || 0 }; }
+  function stats() { return { xp: S.xp, lessons: Object.keys(S.done).length, streak: S.streak, best: S.bestStreak || S.streak, hard: S.hardXp || 0, look: Mascot.getLook() }; }
   function pushScore() { Net.submit(stats()); }
   function nickForm(onDone, compact) {
     var inp = h("input", { type: "text", id: "nick", maxlength: "12", autocomplete: "nickname", placeholder: "예: 팽수_01", "aria-describedby": "nickRule nickErr" });
@@ -1468,7 +1468,7 @@
     if (!a) {
       s.append(h("div", { class: "card" }, [h("h3", { text: "닉네임을 등록하면 랭킹에 올라요" }), nickForm(rankScreen, true)]));
     } else pushScore();
-    var head = h("div", { class: "rankhead" }, [h("div", null, [h("b", { id: "myRank", text: a ? "내 순위 …" : "미등록" }), h("small", { text: a ? a.nickname + (a.invited ? " · 🎟 초대됨" : "") : "등록 전에는 순위가 없어요" })]),
+    var head = h("div", { class: "rankhead" }, [a ? Mascot.el("idle", 56, "rface") : null, h("div", { class: "rkme" }, [h("b", { id: "myRank", text: a ? "내 순위 …" : "미등록" }), h("small", { text: a ? a.nickname + (a.invited ? " · 🎟 초대됨" : "") : "등록 전에는 순위가 없어요" })]),
       h("button", { class: "btn ghost small icb", "aria-label": "랭킹 새로고침", onclick: function () { load2(true); } }, ico(REFRESH, "새로고침", 18))]);
     var list = h("ol", { class: "ranklist", "aria-label": "XP 순위" }), info = h("p", { class: "sub", "aria-live": "polite" });
     s.append(head, info, list);
@@ -1489,7 +1489,7 @@
         var mine = a && String(r.nickname).toLowerCase() === String(a.nickname).toLowerCase();
         list.append(h("li", { class: "rrow" + (mine ? " me" : ""), "aria-current": mine ? "true" : null }, [
           h("span", { class: "rk", text: i < 3 ? ["🥇", "🥈", "🥉"][i] : String(i + 1) }),
-          h("span", { class: "nm" }, [r.nickname, mine ? h("small", { text: " (나)" }) : null]),
+          h("span", { class: "nm" }, [Mascot.el("idle", 34, "rface", mine ? null : { look: r.look || "hero.avatar.base" }), r.nickname, mine ? h("small", { text: " (나)" }) : null]),
           h("span", { class: "rs" }, byHard ? [h("b", { class: "hxp", text: hardOf(r) + " 하드" }), h("small", { text: (r.xp || 0) + " XP" })]
             : [h("b", { text: (r.xp || 0) + " XP" }), h("small", { text: "🔥" + (r.streak || 0) + " · 📘" + (r.lessons || 0) + (hasHard(r) ? " · 하드 " + hardOf(r) : "") })])]));
       });
@@ -1657,7 +1657,7 @@
         : h("h2", { tabindex: "-1" }, ["팽수는 ", h("b", { class: "tname", text: "[" + r.tier.name + "]" }), " " + it.name + josa(it.name, "을", "를") + " 얻었다!"]),
       h("p", { class: "sub", text: r.dup ? r.tier.name : r.roulette ? "행운 룰렛! 새 특별 아바타!" : "새 특별 아바타!" }),
       h("div", { class: "row" }, [h("button", { class: "btn ghost", text: "닫기", onclick: close }),
-        r.demo ? null : h("button", { class: "btn primary", "data-primary": "1", text: S.av.cur === it.id ? "입고 있어요" : "입어 보기", onclick: function () { if (S.av.cur !== it.id) wearIt(it.id, true); gearSpark = true; save(); close(); } })])].filter(Boolean));
+        r.demo ? null : h("button", { class: "btn primary", "data-primary": "1", text: S.av.cur === it.id ? "입고 있어요" : "입어 보기", onclick: function () { if (S.av.cur !== it.id) wearIt(it.id, true); gearSpark = true; save(); close(); pushScore(); } })])].filter(Boolean));
   }
   /* 연출 → 결과 창. kind: 상자 종류, "none" 은 상자 없이 끝부분만(룰렛).
      - 상자 (v28, tapBox): 상자가 톡 튀어나와 기다림 → 한 번 누르면 take() 가 그때 뽑고 저장해서 결과를 돌려줌 → 연출 → 결과.
@@ -1834,7 +1834,7 @@
       var have = !!S.av.own[it.id], on = S.av.cur === it.id, t = AV.TIERS[AV.TI[it.tier]];
       wd.append(h("button", { class: "cos" + (have ? "" : " no") + (on ? " worn" : ""), style: "--tc:" + t.color, disabled: have ? null : true, "aria-pressed": have ? String(on) : null,
         "aria-label": have ? it.name + ", " + t.name + (on ? ", 입음. 눌러서 벗기" : ", 눌러서 입기") : "아직 없는 " + t.name + " 아이템",
-        onclick: function () { endPeek(); var w = wearIt(it.id); save(); toast(it.name + (w ? " 입었어요" : " 벗었어요")); reGear(); } },
+        onclick: function () { endPeek(); var w = wearIt(it.id); save(); toast(it.name + (w ? " 입었어요" : " 벗었어요")); pushScore(); reGear(); } },
         [cosIcon(it, 96), h("b", { text: have ? it.name : "???" }), h("small", { text: t.name }), S.av.seenNew[it.id] ? h("i", { class: "newdot", text: "N" }) : null]));
     });
     S.av.seenNew = {};
