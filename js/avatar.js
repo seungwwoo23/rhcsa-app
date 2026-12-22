@@ -67,6 +67,7 @@
     I("santa-suit", "산타 복장", "hero", "🎅"),
     I("santa-dress", "산타 원피스", "hero", "🤶"),
     I("skating-dress", "피겨스케이팅", "hero", "⛸️"),
+    I("air-frill", "에어프릴셋트", "hero", "👒"),
     I("aurora-knight", "오로라 용기사", "legend", "🐉"),
     I("joseon-general", "조선 대장군", "legend", "⚔️"),
     I("galaxy-queen", "은하수 여왕", "legend", "🌌"),
