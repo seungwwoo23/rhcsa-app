@@ -41,15 +41,18 @@
   /* 캐럴 첫 소절 (v34, 전통곡 "We Wish You a Merry Christmas"): [MIDI 음, 박]. 사장조 3/4.
      end 초에 G 장조 화음 종이 "댕~" 울리며 끝. 빠르기는 약 150(140~180)에서 맞추고, 남는 앞부분은 썰매 방울만. 돌려주는 함수를 부르면 0.3초 안에 멈춤 */
   var CAROL = [[74, 1], [79, 1], [79, 0.5], [81, 0.5], [79, 0.5], [78, 0.5], [76, 1], [76, 1]], CHIME = [55, 67, 71, 74, 79], carolOff = null;
+  /* 아리랑 첫 소절 (전통 민요, 목소리 없이): "아리랑 아리랑 아라리요" 사장조 5음계. 새해 복주머니에서 은은하게 */
+  var ARI = [[74, 1.5], [76, 0.5], [74, 0.5], [76, 0.5], [79, 1.5], [81, 0.5], [79, 0.5], [81, 0.5], [83, 1], [81, 0.5], [79, 0.5], [76, 0.5], [79, 0.5]], ARI_END = [55, 62, 67, 74, 79];
+  var TUNES = { carol: { n: CAROL, end: CHIME, vol: 0.1, bells: 1 }, arirang: { n: ARI, end: ARI_END, vol: 0.06, bells: 0 } };
   function hz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
-  function carolPlan(end) {
-    var beats = CAROL.reduce(function (a, n) { return a + n[1]; }, 0), b = Math.max(0.33, Math.min(0.43, end / beats)), at = Math.max(0, end - beats * b), o = { beat: b, start: at, end: Math.max(end, at + beats * b), notes: [] };
-    CAROL.forEach(function (n) { o.notes.push({ m: n[0], at: at, d: n[1] * b }); at += n[1] * b; });
+  function carolPlan(end, tune) {
+    var T = (TUNES[tune] || TUNES.carol).n, beats = T.reduce(function (a, n) { return a + n[1]; }, 0), b = Math.max(0.33, Math.min(0.43, end / beats)), at = Math.max(0, end - beats * b), o = { beat: b, start: at, end: Math.max(end, at + beats * b), notes: [] };
+    T.forEach(function (n) { o.notes.push({ m: n[0], at: at, d: n[1] * b }); at += n[1] * b; });
     return o;
   }
-  function carol(c, end) {
+  function carol(c, end, tune) {
     if (carolOff) carolOff();
-    var p = carolPlan(end || 2.4), out = c.createGain(), t0 = c.currentTime, all = [], i;
+    var U = TUNES[tune] || TUNES.carol, p = carolPlan(end || 2.4, tune), out = c.createGain(), t0 = c.currentTime, all = [], i;
     out.gain.value = 1; out.connect(c.destination);
     function bell(at, f, d, vol) {
       [[1, 1, 1], [2, 0.4, 0.6], [3, 0.14, 0.4], [5.4, 0.1, 0.18]].forEach(function (h) {   /* 오르골: 배음 + 작은 종의 높은 배음 */
@@ -58,9 +61,9 @@
         o.connect(g); g.connect(out); o.start(t); o.stop(t + d * h[2] + 0.02); all.push(o);
       });
     }
-    p.notes.forEach(function (n) { bell(n.at, hz(n.m), 0.8, 0.1); });
-    CHIME.forEach(function (m, k) { bell(p.end + k * 0.012, hz(m), 1.1, 0.065); });
-    for (i = p.end; i > -0.01; i -= p.beat) hiss(c, Math.max(0, i), 0.07, "highpass", 7000, 9000, 0.02, out);   /* 썰매 방울 */
+    p.notes.forEach(function (n) { bell(n.at, hz(n.m), U.bells ? 0.8 : Math.max(0.9, n.d * 1.6), U.vol); });
+    U.end.forEach(function (m, k) { bell(p.end + k * (U.bells ? 0.012 : 0.06), hz(m), U.bells ? 1.1 : 1.8, U.vol * 0.65); });
+    if (U.bells) for (i = p.end; i > -0.01; i -= p.beat) hiss(c, Math.max(0, i), 0.07, "highpass", 7000, 9000, 0.02, out);   /* 썰매 방울 */
     function off() {
       if (carolOff === off) carolOff = null;
       try { var n = c.currentTime; out.gain.setValueAtTime(1, n); out.gain.linearRampToValueAtTime(0, n + 0.2); setTimeout(function () { try { all.forEach(function (o) { o.stop(); }); out.disconnect(); } catch (e) {} }, 260); } catch (e) {}
@@ -74,6 +77,7 @@
   var SOUNDS = {
     /* ── 상자 열기 (v28): 톡 튀어나옴, 눌림, 단계마다 높아지는 소리 ── */
     carol: carol,
+    arirang: function (c, end) { return carol(c, end, "arirang"); },
     boxpop: function (c) { tone(c, 0, 240, 0.16, "sine", 0.09, 620); hiss(c, 0, 0.08, "bandpass", 900, 2200, 0.03); },
     boxtap: function (c) { tone(c, 0, 330, 0.09, "triangle", 0.12, 150); tone(c, 0.01, 1240, 0.05, "sine", 0.04); },
     /* i 번째 등급 빛 (0 일반 ~ 4 전설): 높이·크기·울림이 같이 커짐 */

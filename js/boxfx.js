@@ -20,6 +20,7 @@
     gold: { bg: 0.92, pal: ["#ffe6a3", "#f3b74a", "#fff6dc"], curl: [222, 62, 58], bits: ["star5", "star5", "curl", "bell"], rim: [[86, 292], [262, 345], [426, 292]], mouth: [257, 296, 296, 0], col: 150, rate: 40 },
     hidden: { bg: 0.94, pal: ["#dccbf7", "#a98ae0", "#fff1c9"], curl: [214, 220, 234], bits: ["star5", "moon", "flake", "curl"], rim: [[90, 291], [261, 347], [422, 291]], mouth: [257, 297, 290, 0], col: 150, rate: 34 },
     gift: { bg: 0.9, pal: ["#ffb3a8", "#e2574f", "#ffffff"], curl: [74, 158, 92], bits: ["flake", "flake", "curl", "berry"], rim: [[86, 292], [262, 345], [426, 292]], mouth: [257, 297, 296, 0], col: 150, rate: 48 },
+    bok: { bg: 0.9, pal: ["#ffc9d6", "#e0335e", "#fff3c4"], curl: [240, 190, 60], bits: ["star5", "curl", "star5"], rim: [[152, 205], [256, 222], [358, 205]], mouth: [256, 160, 250, 0], col: 140, rate: 40 },
     none: { bg: 0.9, pal: ["#dfe8f5", "#9fb4d0", "#ffffff"], curl: [255, 214, 140], bits: ["star5", "curl"], rim: [], mouth: [256, 306, 300, 0], col: 190, rate: 90 }
   };
   /* sparks 빛가루·stars 반짝임·bits 눈송이와 별과 리본 조각·embers 떠오르는 빛, 터질 때 입자 수, rings 퍼지는 고리 수, flash 번쩍임, ray 터질 때/결과 화면 빛살 세기, drift 결과 화면에 초당 떠다니는 수, end 옷이 떠올라 글이 나올 때까지 */
@@ -34,7 +35,7 @@
   function plan(kind, tier, dup, scene) {
     var T = TIERS[tier] || TIERS.common, big = !!T.pillar && !dup, box = kind !== "none" && !!KINDS[kind], ti = Math.max(0, ORDER.indexOf(tier)), i, at;
     var sc = big && scene && SC && SC.has(scene) ? SC.LIST[scene] : null, p = { kind: kind, tier: tier, dup: !!dup, box: box, ti: ti, scene: sc ? scene : null, land: box ? PRESS : 0, steps: [] };
-    if (box) { for (i = 0, at = PRESS + (kind === "gift" ? CAROL : 0); i <= ti; i++) { p.steps.push(Math.round(at)); at += STEP[i] * (dup ? 0.5 : 1); } p.charge = Math.round(at); }
+    if (box) { for (i = 0, at = PRESS + (kind === "gift" ? CAROL : kind === "bok" ? CAROL + 1000 : 0); i <= ti; i++) { p.steps.push(Math.round(at)); at += STEP[i] * (dup ? 0.5 : 1); } p.charge = Math.round(at); }
     else { p.steps.push(0); p.charge = big ? 1050 : Math.round(420 * (dup ? 0.7 : 1)); }
     p.dark = big ? (sc ? 260 : T.dark) : 0;
     p.sceneAt = sc ? p.charge + p.dark : 0; p.sceneEnd = sc ? p.sceneAt + sc.ms : 0;
@@ -179,6 +180,7 @@
   var INK = "#1b2338", LOOK = {
     normal: { gift: 1, a: "#5aa9ff", b: "#1f66d6", hi: "#a9d6ff", r: "#ffffff", r2: "#c9dcf2" },
     gift: { gift: 1, a: "#ef4b4b", b: "#a3161f", hi: "#ff9c93", r: "#3fb964", r2: "#1d7a3c", snow: 1 },
+    bok: { gift: 1, a: "#e0335e", b: "#9c1238", hi: "#ff9db4", r: "#f4c542", r2: "#b88a12" },
     gold: { a: "#ffcf3f", b: "#c97a06", hi: "#fff2b0", r: "#8d4a12", r2: "#5c2c08", gem: "#e0344b" },
     hidden: { a: "#6b3fd6", b: "#2c1470", hi: "#b79bff", r: "#cfe9ff", r2: "#7fa9d8", gem: "#5ff0ff" }
   };
@@ -273,7 +275,7 @@
       if (P.scene) { SC.LIST[P.scene].art.forEach(function (a) { var u = opt.art && opt.art(a); if (u) artImg(u, function (im) { arts[a] = im; }); }); jobs = SC.prep(P.scene, spr, opt.art).concat(jobs); }
       if (!isBox || P.dup) ready(); else jobs = endJobs().concat(jobs);
       place(); if (isBox && opt.sound && !pressed) opt.sound.play("boxtap"); pressed = false;
-      if (opt.kind === "gift" && opt.sound) riser = opt.sound.play("carol", 0, (P.scene ? P.sceneAt : P.burst) / 1000);   /* 마지막 종 = 상자가 열리는 순간 */
+      if ((opt.kind === "gift" || opt.kind === "bok") && opt.sound) riser = opt.sound.play(opt.kind === "bok" ? "arirang" : "carol", 0, (P.scene ? P.sceneAt : P.burst) / 1000);   /* 마지막 종 = 상자가 열리는 순간 */
       return true;
     }
     /* 손가락이 닿은 동안 상자가 눌려 있음 */
@@ -319,7 +321,7 @@
       jolt((1 + i * 0.7) * m); if (!P.dup) toss(2 + i * 2, cx, my, 120, 260 + i * 60, [c[0], c[1], c[2], kp[0]]); ring(cx, my, (120 + i * 42) * (P.dup ? 0.7 : 1), { c: c[1], d: 420 + i * 40, a: (0.5 + i * 0.11) * m }); if (i > 1) ring(cx, F, B * (0.7 + i * 0.16), { c: c[0], flat: 0.26, d: 460, a: 0.7 * m });
       many((8 + i * 8) * m, function () { var a = -Math.PI / 2 + R(-1.3, 1.3), v = R(140, 330 + i * 90); add("spark", { x: cx + R(-B, B) * 0.3, y: my, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 760, drag: 1.6, life: R(320, 640), s: R(8, 13 + i * 2), c: pick(c), front: rnd() < 0.6 }); });
       many((3 + i * 3) * m, function () { var a = rnd() * 6.283, v = R(60, 200 + i * 40); add("star", { x: cx, y: my, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, drag: 2.6, life: R(360, 760), s: R(12, 22 + i * 5), c: pick(c), tw: 12, front: 1 }); });
-      if (opt.sound && opt.kind !== "gift") { opt.sound.play("rung", 0, P.dup ? i * 0.5 : i); }
+      if (opt.sound && opt.kind !== "gift" && opt.kind !== "bok") { opt.sound.play("rung", 0, P.dup ? i * 0.5 : i); }
     }
     function burstFx() {
       var x = cx, y = my, m = P.mul, big = P.pillar, fl = P.scene ? prize.y + prize.s * 0.46 : F, sc = H / 844, pal = [tp[0], tp[1], tp[2]], both = isBox ? [tp[0], tp[1], tp[2], kp[0], kp[1]] : pal;
@@ -606,7 +608,7 @@
         swirlAt = t + 34; var sw = t / 1000 * 5.2, on = t > P.burst, up = on ? cl((t - P.burst) / 900) : (t / 900) % 1, rr = B * (on ? 0.5 + up * 0.25 : 0.56), cy = F - B * (on ? 0.1 + up * 1.6 : 0.06 + up * 0.85);
         for (var n = 0; n < 2; n++) { var an = sw + n * Math.PI; add("star", { x: cx + Math.cos(an) * rr, y: cy + Math.sin(an) * rr * 0.24, vy: -14, life: R(520, 820), s: R(12, 21), c: pick(LP[level().i]), tw: 0, front: Math.sin(an) > 0 }); if (rnd() < 0.2) add("bit", { b: pick(K.bits), x: cx + Math.cos(an) * rr, y: cy, vx: Math.cos(an) * 50, vy: -60, g: 130, drag: 1, life: 1000, s: R(13, 21), c: pick(LP[level().i]), rot: rnd() * 6, vr: R(-2, 2), ph: rnd() * 6, front: Math.sin(an) > 0 }); }
       }
-      if (!done.burst && t >= P.burst) { done.burst = 1; ps = ps.filter(function (p) { return p.k === "snow"; }); burstFx(); if (opt.sound) { if (opt.kind !== "gift" || P.scene) opt.sound.play(P.pillar ? "legendhit" : P.dup ? "boxdup" : "burst", 0, opt.tier); if (P.scene) opt.sound.play("sparkle", 0.3, opt.tier); } }
+      if (!done.burst && t >= P.burst) { done.burst = 1; ps = ps.filter(function (p) { return p.k === "snow"; }); burstFx(); if (opt.sound) { if (opt.kind !== "gift" && opt.kind !== "bok" || P.scene) opt.sound.play(P.pillar ? "legendhit" : P.dup ? "boxdup" : "burst", 0, opt.tier); if (P.scene) opt.sound.play("sparkle", 0.3, opt.tier); } }
       if (!done.reveal && t >= P.reveal) reveal();
       if (!done.done && t >= P.total) finish();
       if (done.done) idleFx(dt);

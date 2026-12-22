@@ -139,8 +139,10 @@
   /* 이벤트 날 선물 (12/25). 켤 때, 또는 켜 둔 채 날이 바뀌었으면 홈 띠를 눌렀을 때. 그 날 안 들어오면 나중에 주지 않음 */
   function dayGift(wait) {
     var k = AV.giftCheck(S.av, KDay.wall()); if (!k) return false;
-    var b = AV.give(S.av, k, KDay.wall()); save();
-    setTimeout(function () { boxGet(b, GIFT_MSG); }, wait); return true;
+    var b = AV.give(S.av, k, KDay.wall()), e = AV.eventOn(KDay.wall()), g = e && e.gift;
+    if (g && g.items) b.set = g.items.slice();   /* 새해 복주머니: 이 옷들 중 없는 것 */
+    save();
+    setTimeout(function () { boxGet(b, g && g.msg || GIFT_MSG); }, wait); return true;
   }
   var GIFT_MSG = "메리 크리스마스! 선물 상자예요";
   /* ───── 공지 (v34): 내용은 AV.EVENTS 의 news. 본 기록은 기기에 따로 저장해서 진행을 초기화해도 다시 안 뜸 ───── */
@@ -1631,7 +1633,7 @@
     function rows(list) { return h("ul", { class: "probs" }, list.filter(function (x) { return x[1]; }).map(function (x) { return h("li", { style: x[2] ? "--tc:" + x[2] : null }, [h("span", { text: x[0] }), h("b", { text: x[1] + "%" })]); })); }
     modal(boxName(kind, 38, " 확률"), [h("h3", { class: "probh", text: "등급 확률" }),
       rows(AV.TIERS.map(function (t, i) { return [t.name, b.w[i] / 10, t.color]; })),
-      h("p", { class: "sub", text: "같은 등급끼리는 확률이 같아요." + (b.newOnly ? " 없는 옷이 있으면 늘 새 옷이 나와요. 그 등급을 다 모았으면 한 단계 낮은 등급에서, 그래도 없으면 높은 등급에서 나와요." : " 이미 가진 옷이 나오면 점수(하드 XP)와 조각 1개를 받아요.") }),
+      h("p", { class: "sub", text: "같은 등급끼리는 확률이 같아요" + (AV.ITEMS.some(function (it) { return it.w > 1; }) ? " (새해 한복은 1월 2일부터 다른 영웅 옷보다 2배)." : ".") + (b.newOnly ? " 없는 옷이 있으면 늘 새 옷이 나와요. 그 등급을 다 모았으면 한 단계 낮은 등급에서, 그래도 없으면 높은 등급에서 나와요." : " 이미 가진 옷이 나오면 점수(하드 XP)와 조각 1개를 받아요.") }),
       h("p", { class: "sub", text: "모두 모으면 상자마다 하드 +" + AV.dupRange(b.w) + " XP 를 받아요." })].filter(Boolean), [{ text: "닫기", cls: "primary" }]);
   }
   /* 상자 그림: box.<종류>.webp 가 있으면 그것(목록·받는 법·획득 창). 없으면 목록은 이모지, 큰 자리(drawn)는 대신 그린 상자 */
@@ -1674,7 +1676,7 @@
     var hush = null;
     function end() { if (fx) fx.stop(); if (hush) hush(); ov.remove(); if (after) after(); }
     function show() { ready = true; ov.classList.remove("wait"); ov.classList.add("go"); ov.querySelector("h2").focus(); }
-    function plain() { if (ready) return; if (!ov.querySelector(".prize")) fillPrize(ov, r, end); ov.classList.add("still"); if (kind === "gift") hush = Sfx.play("carol", 0, 2.4); else Sfx.play(AV.TI[r.tier.id] >= 2 ? "fanfare" : "ok"); show(); }
+    function plain() { if (ready) return; if (!ov.querySelector(".prize")) fillPrize(ov, r, end); ov.classList.add("still"); if (kind === "gift" || kind === "bok") hush = Sfx.play(kind === "bok" ? "arirang" : "carol", 0, 3.2); else Sfx.play(AV.TI[r.tier.id] >= 2 ? "fanfare" : "ok"); show(); }
     function still() { var b = ov.querySelector(".tapbox"); ov.classList.add("still"); if (wait && b) b.prepend(h("span", { class: "stillbox" }, [boxIcon(kind, 230, true)])); }
     /* 상자를 누름. 튀어나오는 동안(0.25초)의 탭은 '열기'를 두 번 누른 것일 수 있어서 무시. 한 번만 통함 */
     function tap() {
@@ -2069,6 +2071,7 @@
     ["🎁 상자 획득 3종", function () { peek(function () { ["normal", "gold", "hidden"].forEach(function (k) { boxGet(fakeBox(k), "연출 보기"); }); }); }],
     ["📦 상자 열기", function () { peek(function () { fakeBox("gold"); openBox(S.av.boxes.length - 1); }); }],
     ["🎄 25일 선물 받아 보기", function () { peek(function () { lackSome(); boxGet(fakeBox("gift"), GIFT_MSG); }); }],
+    ["🧧 새해 복주머니 받아 보기", function () { peek(function () { var b = fakeBox("bok"); b.set = ["seol-dorong", "seol-gaksi"]; boxGet(b, "새해 복 많이 받으세요! 복주머니예요"); }); }],
     ["📢 공지 다시 보기", function () { showNews(AV.EVENTS[0]); }],
     ["📢 공지 (선물 받은 뒤)", function () { showNews(AV.EVENTS[0], true); }],
     ["✨ 전설 연출", function () { showPrize("legend"); }],

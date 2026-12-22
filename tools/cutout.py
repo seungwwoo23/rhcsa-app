@@ -47,7 +47,7 @@ def outfits():
         return set(re.findall(r'^\s*I\("([a-z][a-z-]*)"', f.read(), re.M))
 
 
-ID_RE = re.compile(r"^(cut\.(ship|sea|dragon|aurora|crane|moon|galaxy)|box\.(normal|gold|hidden|gift)(\.open|\.s)?|tab\.(learn|review|dict|rank|gear|settings)|hero\.king|deco\.(campfire|snowman|sled|igloo)|node\.(active|done)|node\.hard(\.done)?|hero\.stage[123](\.(happy|sad|cheer))?|(crush|friend)\.(idle|happy|sad|cheer)|crush\.hypno|hero\.avatar\.base(\.nobranch)?|hero\.gear[0-8]|hero\.cos\.[a-z][a-z-]*|cos\.[a-z][a-z-]*|alpha\.(idle|lose)|gear\.(gloves|armor|watch|goggles|cape|epaulet|boots|sword|crown)|node\.ending|wheel\.(frame|hub|pointer))$")
+ID_RE = re.compile(r"^(cut\.(ship|sea|dragon|aurora|crane|moon|galaxy)|box\.(normal|gold|hidden|gift|bok)(\.open|\.s)?|tab\.(learn|review|dict|rank|gear|settings)|hero\.king|deco\.(campfire|snowman|sled|igloo)|node\.(active|done)|node\.hard(\.done)?|hero\.stage[123](\.(happy|sad|cheer))?|(crush|friend)\.(idle|happy|sad|cheer)|crush\.hypno|hero\.avatar\.base(\.nobranch)?|hero\.gear[0-8]|hero\.cos\.[a-z][a-z-]*|cos\.[a-z][a-z-]*|alpha\.(idle|lose)|gear\.(gloves|armor|watch|goggles|cape|epaulet|boots|sword|crown)|node\.ending|wheel\.(frame|hub|pointer))$")
 # v26 에서 없앤 그림: 홈·피드백의 팽수도 장비 화면과 같은 모습이라 안 씀. raw 원본은 남아 있어도 다시 만들지 않음
 RETIRED = ("hero.winter", "hero.stage3.happy", "hero.stage3.sad")
 SIZE = 512

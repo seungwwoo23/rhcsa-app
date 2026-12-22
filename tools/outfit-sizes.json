@@ -18,6 +18,8 @@
   "rider": {"eye": 88.5, "box": [108, 82, 468, 558], "sha1": "70e5a36a26ad3065b733665d714d9ffe233356a1"},
   "santa-dress": {"eye": 86.5, "box": [116, 46, 468, 557], "sha1": "65f001f2abfd5a513832bfe50564d95e2267b169"},
   "santa-suit": {"eye": 89.5, "box": [106, 54, 468, 556], "sha1": "1ce889b5ef501e614c589646abd2c6a6faf38e4f"},
+  "seol-dorong": {"eye": 86.5, "box": [112, 62, 468, 557], "sha1": "7b1287429a447894858aa4b8b65fc0e96191df17"},
+  "seol-gaksi": {"eye": 86.5, "box": [116, 72, 468, 557], "sha1": "3d3d94bbeb97254ff8571474535828c5670ad7db"},
   "skating-dress": {"eye": 86.5, "box": [116, 77, 468, 561], "sha1": "40c54bdde13bf1d75f3fcd0551c6def23cd99ee3"},
   "snowboard": {"eye": 89.0, "box": [81, 41, 468, 561], "sha1": "959f306eda7ac013347365ba32c27fcf8fc74e2d"},
   "suit": {"eye": 89.0, "box": [108, 82, 468, 559], "sha1": "4d2b4187ad1c2d5f71d9cc52c32a11c58eed4236"},

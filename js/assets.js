@@ -193,7 +193,7 @@
   A["art.beach"] = { layer: "art", src: "assets/art/beach.webp" };
   A["art.server-room"] = { layer: "art", src: "assets/art/server-room.webp" };
   /* 그림을 같은 이름으로 새로 그리면 (예: hero.king, v21) 캐시된 옛 그림이 보이지 않게 index.html 과 같은 ?v= 를 붙임 */
-  var ART_V = "40";
+  var ART_V = "41";
   (LIST.chars || []).forEach(function (id) { A[id] = A[id] || { layer: "body" }; A[id].src = "assets/chars/" + id + ".webp?v=" + ART_V; });
   /* 장비 그림: gear.<id>.webp 가 있으면 아이콘으로, 없으면(boots·crown 은 아직 그림 없음) 이모지를 크게 */
   ITEMS.concat([CROWN]).forEach(function (it) { var g = A["gear." + it.id]; A["item." + it.id + ".icon"] = g && g.src ? { src: g.src } : { emoji: it.emoji }; });

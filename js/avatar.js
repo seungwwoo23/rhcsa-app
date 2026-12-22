@@ -27,9 +27,10 @@
     normal: { name: "일반 상자", emoji: "🎁", color: "#3d8bfd", w: [550, 280, 120, 40, 10] },
     gold: { name: "황금 상자", emoji: "💛", color: "#e0a100", w: [300, 330, 230, 110, 30] },
     hidden: { name: "히든 상자", emoji: "🌟", newOnly: true, color: "#7b3fe4", w: [0, 300, 380, 230, 90] },
-    gift: { name: "크리스마스 선물", emoji: "🎄", newOnly: true, color: "#c92a2a" }
+    gift: { name: "크리스마스 선물", emoji: "🎄", newOnly: true, color: "#c92a2a" },
+    bok: { name: "새해 복주머니", emoji: "🧧", newOnly: true, color: "#d6336c" }
   };
-  BOXES.gift.w = BOXES.normal.w;   /* 포장만 크리스마스, 등급은 일반 상자와 같음 */
+  BOXES.gift.w = BOXES.normal.w; BOXES.bok.w = BOXES.normal.w;   /* 포장만 크리스마스, 등급은 일반 상자와 같음 */
 
   /* ───── 이벤트 (날짜는 여기 한 곳) ───── */
   /* gift: 그 날 들어오면 주는 상자. join: 이 기간에 닉네임을 등록하면 입학 선물이 이 상자이고 items 중 하나가 고르게 나옴 (기간 밖은 일반 상자).
@@ -38,6 +39,10 @@
     { id: "xmas", from: "12-01", to: "12-25", banner: "🎄 12월 25일에 오면 선물 상자를 받아요", today: "🎁 오늘 크리스마스 선물을 받으세요!", done: "🎄 메리 크리스마스!",
       gift: { md: "12-25", box: "gift" }, join: { box: "gift", items: ["santa-suit", "santa-dress"] },
       news: { title: "🎄 크리스마스 특별 이벤트", pic: "gift", text: "12월 25일 크리스마스에 들어오면 선물 상자를 하나 드려요!", joinLine: "지금 닉네임을 등록하면 입학 선물도 받아요." } },
+    /* 새해 (12-26 ~ 01-01, 해를 넘김): 1월 1일에 들어오면 새해 복주머니. 안에서 새해 한복 두 벌 중 없는 것이 나옴 (items) */
+    { id: "newyear", from: "12-26", to: "01-01", banner: "🧧 1월 1일에 오면 새해 복주머니를 받아요", today: "🧧 오늘 새해 복주머니를 받으세요!", done: "🧧 새해 복 많이 받으세요!",
+      gift: { md: "01-01", box: "bok", items: ["seol-dorong", "seol-gaksi"], msg: "새해 복 많이 받으세요! 복주머니예요" },
+      news: { title: "🧧 새해 특별 이벤트", pic: "bok", text: "1월 1일 새해 첫날에 들어오면 새해 복주머니를 드려요! 복주머니를 열면 새해 한복이 나와요. 1월 2일부터는 상자에서도 새해 한복이 나와요 (영웅 등급, 다른 영웅 옷보다 2배 잘 나와요)." } },
     /* 설날: 해마다 날짜가 달라서 연도별 설 당일 ± days 일. 지금은 설날 아이템이 없어서 쉼 (off) */
     { id: "seol", off: true, lunar: { 2027: "02-06", 2028: "01-26", 2029: "02-13", 2030: "02-03", 2031: "01-23" }, days: 3, banner: "🧧 설날 이벤트" }
   ];
@@ -45,7 +50,8 @@
   /* ───── 특별 아바타 (v25): 한 벌 옷, 등급 낮은 것부터 (옷장도 이 순서) ─────
      새 옷을 넣으려면 여기 한 줄 + 그림 한 장(assets/raw/hero.cos.<id>.png → tools/cutout.py). 옷장·룰렛도 그 그림을 작게 씀.
      개수·확률·문구는 이 목록을 따라 바뀜. 모두 일 년 내내. id 는 아래 GONE 에 없는 새 이름으로 */
-  function I(id, name, tier, emoji) { return { id: id, name: name, tier: tier, emoji: emoji }; }
+  /* w: 같은 등급 안에서 뽑힐 비율 (없으면 1, 2면 두 배). open: 이 날(서울)부터 상자·룰렛에서 나옴 (그 전엔 이벤트 선물로만) */
+  function I(id, name, tier, emoji, w, open) { var o = { id: id, name: name, tier: tier, emoji: emoji }; if (w) o.w = w; if (open) o.open = open; return o; }
   var ITEMS = [
     I("hoodie", "후드티와 청바지", "common", "👕"),
     I("tracksuit", "노란 트레이닝복", "common", "🏃"),
@@ -68,6 +74,8 @@
     I("santa-dress", "산타 원피스", "hero", "🤶"),
     I("skating-dress", "피겨스케이팅", "hero", "⛸️"),
     I("air-frill", "에어프릴셋트", "hero", "👒"),
+    I("seol-dorong", "새해 한복 도령", "hero", "🧧", 2, "2027-01-02"),
+    I("seol-gaksi", "새해 한복 각시", "hero", "🧧", 2, "2027-01-02"),
     I("aurora-knight", "오로라 용기사", "legend", "🐉"),
     I("joseon-general", "조선 대장군", "legend", "⚔️"),
     I("galaxy-queen", "은하수 여왕", "legend", "🌌"),
@@ -92,7 +100,7 @@
     for (var i = 0; i < EVENTS.length; i++) {
       var e = EVENTS[i];
       if (e.off) continue;
-      if (e.from && m >= e.from && m <= e.to) return e;
+      if (e.from && (e.from <= e.to ? m >= e.from && m <= e.to : m >= e.from || m <= e.to)) return e;
       if (e.lunar && e.lunar[d.getFullYear()]) {
         var p = e.lunar[d.getFullYear()].split("-"), c = new Date(d.getFullYear(), +p[0] - 1, +p[1]), t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
         if (Math.abs((t - c) / 86400000) <= e.days) return e;
@@ -101,7 +109,7 @@
     return null;
   }
   /* ───── 저장 상태 ───── */
-  function fresh() { return { own: {}, cur: "", boxes: [], lessonBox: {}, examBox: {}, day: "", dayN: 0, dayBox: "", dayFirst: "", dayRev: "", giftYear: 0, seenNew: {}, dupShards: 0 }; }
+  function fresh() { return { own: {}, cur: "", boxes: [], lessonBox: {}, examBox: {}, day: "", dayN: 0, dayBox: "", dayFirst: "", dayRev: "", giftYear: 0, gotGift: {}, seenNew: {}, dupShards: 0 }; }
   function norm(a) {
     var f = fresh();
     if (!a || typeof a !== "object") return f;
@@ -124,8 +132,14 @@
     return a;
   }
 
-  function missing(av) { return ITEMS.filter(function (it) { return !av.own[it.id]; }); }
+  function ymd(d) { d = sd(d); return d.getFullYear() + "-" + md(d); }
+  var NOW = null;   /* 검사용: 오늘 날짜를 고정 (setNow) */
+  function isOpen(it, d) { return !it.open || ymd(d || NOW) >= it.open; }
+  function pool(d) { return ITEMS.filter(function (it) { return isOpen(it, d); }); }
+  function missing(av) { return pool().filter(function (it) { return !av.own[it.id]; }); }
   function any(list, rnd) { return list[Math.min(list.length - 1, Math.floor(rnd() * list.length))]; }
+  /* 옷 고르기: 비율(w)만큼 잘 나옴 */
+  function anyW(list, rnd) { var t = 0, i; for (i = 0; i < list.length; i++) t += list[i].w || 1; var r = rnd() * t; for (i = 0; i < list.length; i++) { r -= list[i].w || 1; if (r < 0) return list[i]; } return list[list.length - 1]; }
   function pickTier(w, rnd) { var r = rnd() * 1000, a = 0; for (var i = 0; i < w.length; i++) { a += w[i]; if (r < a) return i; } return 0; }
   function tierOrder(ti) { var o = [ti]; for (var k = ti - 1; k >= 0; k--) o.push(k); for (k = ti + 1; k < TIERS.length; k++) o.push(k); return o; }
   /* 아직 없는 아이템 하나 (상자·룰렛 같이 씀): 등급을 먼저 정하고 그 안에서 고르게.
@@ -133,14 +147,14 @@
   function pickNew(av, w, rnd) {
     var miss = missing(av), rolled = pickTier(w, rnd), order = tierOrder(rolled), c = [];
     for (var i = 0; i < order.length && !c.length; i++) c = miss.filter(function (it) { return TI[it.tier] === order[i]; });
-    return { item: any(c, rnd), rolled: rolled };
+    return { item: anyW(c, rnd), rolled: rolled };
   }
   /* 뽑기 (v34): 등급을 확률 w 로 정하고 그 등급의 모든 옷 중 고르게 (가진 옷도 나옴). newOnly 상자는 없는 옷이 있으면 그중에서만 */
   function draw(av, box, rnd) {
     rnd = rnd || Math.random;
     var w = BOXES[box].w;
     if (BOXES[box].newOnly && missing(av).length) return pickNew(av, w, rnd).item;
-    var t = pickTier(w, rnd); return any(ITEMS.filter(function (it) { return TI[it.tier] === t; }), rnd);
+    var t = pickTier(w, rnd); return anyW(pool().filter(function (it) { return TI[it.tier] === t; }), rnd);
   }
   /* 상자를 받음. 결과는 열 때 정함 (미리 정하면 여러 상자에 같은 '새 아이템'이 겹쳐 들어감) */
   function give(av, box, d) { var b = { k: box, at: +(d || 0) }; av.boxes.push(b); return b; }
@@ -149,7 +163,8 @@
   function bannerText(av, e, d) {
     d = sd(d); if (!e.gift) return e.banner;
     var p = e.gift.md.split("-"), y = d.getFullYear(), n = Math.round((Date.UTC(y, +p[0] - 1, +p[1]) - Date.UTC(y, d.getMonth(), d.getDate())) / 86400000);
-    return n > 0 ? e.banner + " D-" + n : n === 0 && av.giftYear !== y ? e.today : e.done;
+    if (n < -180) n = Math.round((Date.UTC(y + 1, +p[0] - 1, +p[1]) - Date.UTC(y, d.getMonth(), d.getDate())) / 86400000);   /* 해를 넘기는 선물 (12월에 1월 1일) */
+    return n > 0 ? e.banner + " D-" + n : n === 0 && !gotGift(av, e, y) ? e.today : e.done;
   }
   function setLeft(av, b) { return (b.set || []).filter(function (id) { return BY[id] && !av.own[id]; }); }
   /* 입학 선물 상자. 무엇이 나올지(목록)는 받을 때 상자에 적어 둠 → 기간이 지나 열어도 그대로. g 를 주면 그 선물로 (관리자 보기) */
@@ -220,11 +235,13 @@
     });
   }
   function hardBox(okNoHint, total, clean) { return clean ? "hidden" : total && okNoHint / total >= 0.5 ? "gold" : null; }
+  /* 이벤트 선물을 그 해에 받았는지 (이벤트마다 따로. 크리스마스는 예전 저장 giftYear 도 봄) */
+  function gotGift(av, e, y) { return (av.gotGift || {})[e.id] === y || e.id === "xmas" && av.giftYear === y; }
   function giftCheck(av, d) {
     d = sd(d);
     for (var i = 0; i < EVENTS.length; i++) {
-      var g = EVENTS[i].gift;
-      if (g && md(d) === g.md && av.giftYear !== d.getFullYear()) { av.giftYear = d.getFullYear(); return g.box; }
+      var e = EVENTS[i], g = e.gift;
+      if (g && !e.off && md(d) === g.md && !gotGift(av, e, d.getFullYear())) { av.gotGift[e.id] = d.getFullYear(); if (e.id === "xmas") av.giftYear = d.getFullYear(); return g.box; }
     }
     return null;
   }
@@ -267,7 +284,7 @@
   }
 
   var AV = { HERO_GEAR_MAX: HERO_GEAR_MAX, gearClamp: gearClamp, gearTap: gearTap, KING: KING, TIERS: TIERS, TI: TI, BOXES: BOXES, EVENTS: EVENTS, bannerText: bannerText, joinSet: joinSet, joinGive: joinGive,
-    ITEMS: ITEMS, GONE: GONE, BY: BY,
+    ITEMS: ITEMS, GONE: GONE, BY: BY, isOpen: isOpen, setNow: function (d) { NOW = d; },
     md: md, eventOn: eventOn, fresh: fresh, norm: norm, draw: draw, give: give, open: open, count: count, wear: wear, picOf: picOf, dupRange: dupRange,
     lessonCheck: lessonCheck, reviewCheck: reviewCheck, ROULETTE_COST: ROULETTE_COST, missing: missing, rouletteReady: rouletteReady, ROULETTE_W: ROULETTE_W, tierOrder: tierOrder, pickTier: pickTier, roulette: roulette, gotLessonBox: gotLessonBox, lessonBoxCount: lessonBoxCount, LESSON_BOX_MAX: LESSON_BOX_MAX, examClean: examClean, gotExamBox: gotExamBox, examBoxCount: examBoxCount, examCheck: examCheck, EXAM_BOX_MAX: EXAM_BOX_MAX, hardBox: hardBox, giftCheck: giftCheck, stageOf: stageOf, look: look, el: el };
   if (typeof module !== "undefined" && module.exports) module.exports = AV;
