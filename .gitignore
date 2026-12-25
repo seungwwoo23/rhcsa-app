@@ -12,3 +12,5 @@ assets/fonts/mplus/*.ttf
 assets/fonts/mplus/*.ttf
 # 관리자 테스트판 (tools/build-admin.py 결과)
 dist-admin/
+# 하드 모드 배경음 (v52): 사용자가 직접 넣는 저작권 곡. 저장소·관리자 테스트판에 넣지 않음
+assets/bgm/*.mp3

@@ -11,7 +11,7 @@
   function fresh() {
     return { v: 1, xp: 0, hearts: MAXH, heartAt: Date.now(), streak: 0, lastDay: "", today: "", todayXp: 0,
       done: {}, unitDone: {}, miss: {}, equip: [], seenOpen: false, nickAsked: false,
-      bestStreak: 0, freezes: 0, freezeNote: 0, chestDay: "", badges: {}, hardXp: 0, hardDone: {}, hardNote: {}, seenEnd: false, stage: null, av: AV.fresh(), set: { theme: "light", th1: 1, typing: false, unlockAll: false, sound: true, hardMap: false, hardTried: false } };
+      bestStreak: 0, freezes: 0, freezeNote: 0, chestDay: "", badges: {}, hardXp: 0, hardDone: {}, hardNote: {}, boss: {}, bossQ: {}, seenHard: false, seenEnd: false, stage: null, av: AV.fresh(), set: { theme: "light", th1: 1, typing: false, unlockAll: false, sound: true, hardMap: false, hardTried: false, bgmVol: 25 } };
   }
   var S = fresh();
   /* 효과음: 설정에서 끌 수 있음. 조각·선택지·짝 버튼을 누르면 짧은 탭 소리 */
@@ -42,7 +42,74 @@
       .filter(function (id, k, a) { return a.indexOf(id) === k && NEW.some(function (it) { return it.id === id; }); });
     S.gearV = 18;
   }
-  function save() { if (peekSnap) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  function save() { if (peekSnap) return; bgmSync(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  /* 배경음 (v52): 기본 모드 = 겨울 곡, 하드 모드 = 하드 곡. 크기는 S.set.bgmVol (0~100, 기본 25) 하나로 */
+  function bgmSync() { try { if (!window.Bgm) return; Bgm.sound = function () { return S.set.sound !== false; }; Bgm.setVol(S.set.bgmVol); Bgm.setOwn(S.set.bossMine !== false); Bgm.want(hardMode()); if (Bgm.battle) Bgm.battle(HS && HS.boss != null && !HS.jingle ? HS.boss + 1 : null); Bgm.sync(); } catch (e) {} }
+  function bgmSlider(cls) {
+    var out = h("span", { class: "bv", "aria-hidden": "true", text: String(S.set.bgmVol) });
+    var r = h("input", { type: "range", min: "0", max: "100", step: "5", value: String(S.set.bgmVol), "aria-label": "배경음 크기", "aria-valuetext": S.set.bgmVol + "",
+      oninput: function () { S.set.bgmVol = +r.value; out.textContent = r.value; r.setAttribute("aria-valuetext", r.value); bgmSync(); },
+      onchange: function () { save(); try { Bgm.retry(); } catch (e) {} } });
+    return h("label", { class: "bgmvol" + (cls ? " " + cls : "") }, [h("span", { class: "bl", text: "🎵 배경음" }), r, out]);
+  }
+  /* 목소리 (v67): 이야기와 보스 대사. 크기 S.set.voiceVol (기본 100), 켜고 끄기는 이야기 화면 🔊/🔇 와 같은 값 */
+  function voiceVol() { return S.set.voiceVol == null ? 100 : S.set.voiceVol; }
+  function voiceSync() { if (window.Voice) Voice.vol = voiceVol(); }
+  function speak(name, parts) {
+    if (!window.Voice) return;
+    voiceSync();
+    if (!Voice.play(name, parts)) return;
+    try { Bgm.duck(900 + parts.reduce(function (a, p) { return a + p[1].length; }, 0) * 190); } catch (e) {}   /* 읽는 동안 음악을 작게 */
+  }
+  function voiceSlider() {
+    var v = Voice.pref() ? voiceVol() : 0, out = h("span", { class: "bv", "aria-hidden": "true", text: String(v) });
+    var r = h("input", { type: "range", min: "0", max: "100", step: "5", value: String(v), "aria-label": "목소리 크기", "aria-valuetext": v + "",
+      oninput: function () { out.textContent = r.value; r.setAttribute("aria-valuetext", r.value); },
+      onchange: function () { S.set.voiceVol = +r.value; save(); Voice.setPref(+r.value > 0); speak("b1-go-hero", Boss.voices()["b1-go-hero"]); } });
+    return h("label", { class: "bgmvol" }, [h("span", { class: "bl", text: "💬 목소리" }), r, out]);
+  }
+  /* 하드 모드에 처음 왔는데 곡 파일이 없으면 한 번 안내 → 설정의 고르기 버튼으로 (v67) */
+  function bgmAsk() {
+    if (S.bgmAsk || !hardMode() || !window.Bgm || !window.indexedDB) return;
+    Promise.resolve(Bgm.ready).then(function () { setTimeout(function () {
+      if (S.bgmAsk || !hardMode() || peekSnap || !document.querySelector(".screen.tabbed .hardpath")) return;
+      if (getBusy()) return void setTimeout(bgmAsk, 1500);
+      if (!Bgm.missing()) return;
+      S.bgmAsk = true; save();
+      modal("🎵 하드 모드 곡을 골라 주세요", [h("p", { text: "가지고 있는 음악 파일을 하드 모드 배경음으로 쓸 수 있어요. 보스전에서도 그 곡이 나와요." }), h("p", { class: "sub", text: "지금은 곡 파일이 없어서 앱에 든 곡이 나와요. 고른 파일은 이 기기에만 저장돼요." })],
+        [{ text: "나중에", cls: "ghost" }, { text: "배경음 파일 고르기", cls: "primary", fn: toBgmFile }]);
+    }, 1300); });
+  }
+  function toBgmFile() {
+    settings();
+    var c = document.querySelector(".bgmfile"); if (!c) return;
+    c.classList.add("spot"); c.scrollIntoView({ block: "center" });
+    var b = c.querySelector(".btn"); if (b) b.focus({ preventScroll: true });
+  }
+  /* 하드 곡 파일 고르기 (v65): 이 기기 안에만 저장 */
+  function bgmFile() {
+    var box = h("div", { class: "bgmfile" });
+    function mine() {
+      var cb = h("input", { type: "checkbox", id: "opt-bossMine", checked: S.set.bossMine !== false ? true : null, onchange: function () { S.set.bossMine = cb.checked; save(); toast(cb.checked ? "보스전에서도 이 곡이 나와요" : "보스전에서는 전투곡이 나와요"); } });
+      return h("label", { class: "opt", for: "opt-bossMine" }, [h("span", { class: "t" }, ["보스전에서도 이 곡 쓰기", h("small", { text: "끄면 보스마다 다른 전투곡이 나와요" })]), cb]);
+    }
+    function draw() {
+      var p = Bgm.picked();
+      var inp = h("input", { type: "file", accept: "audio/*", hidden: true, "aria-label": "배경음 파일", onchange: function () {
+        var f = inp.files && inp.files[0]; if (!f) return;
+        btn.disabled = true; btn.textContent = "넣는 중…";
+        Bgm.pick(f).then(function () { toast(hardMode() ? "이 곡으로 바꿨어요" : "하드 모드에서 이 곡이 나와요"); }, function (e) {
+          toast(e === "big" ? "60MB 이하 파일만 쓸 수 있어요" : e === "store" ? "저장할 자리가 부족해요" : "틀 수 없는 파일이에요");
+        }).then(draw);
+      } });
+      var btn = h("button", { class: "btn ghost", text: p ? "다시 고르기" : "🎵 배경음 파일 고르기", onclick: function () { inp.click(); } });
+      box.replaceChildren(h("span", { class: "t" }, ["하드 모드 곡", h("small", { class: "fname", text: p ? p.name + " (" + (p.size / 1048576).toFixed(1) + "MB)" : Bgm.missing() ? "지금은 앱에 든 곡이 나와요" : "지금은 기본 곡이 나와요" })]),
+        h("div", { class: "row" }, [btn, p ? h("button", { class: "btn ghost", text: "지우기(기본으로)", onclick: function () { Bgm.unpick().then(function () { toast("기본 곡으로 돌아왔어요"); }, function () { toast("지우지 못했어요"); }).then(draw); } }) : null].filter(Boolean)), inp,
+        h("small", { class: "sub", text: "고른 파일은 이 기기에만 저장돼요. 인터넷으로 보내지 않아요." }), p || !Bgm.missing() ? mine() : "");
+    }
+    draw(); if (Bgm.ready) Bgm.ready.then(draw);
+    return box;
+  }
   /* 관리자 '연출 다시 보기' (테스트판 전용): 보는 동안은 저장하지 않고, 다음 탭 이동 때 원래 상태로 되돌림 */
   var peekSnap = null;
   function peek(fn) { if (!peekSnap) peekSnap = JSON.stringify(S); fn(); }
@@ -71,13 +138,13 @@
   /* 출석 (v19): 그날(서울 기준) 첫 문제를 제출하는 순간. 맞히든 틀리든('모르겠어요' 포함), 끝까지 안 마쳐도.
      레슨·최종 평가·복습·직접 입력 도전(check/giveUp) 과 하드 모드(명령 입력·:wq) 에서 부름.
      7일째 황금 상자는 이 순간 받아 두고(저장), 획득 연출은 세션이 끝난 뒤(또는 그만두고 홈으로 갔을 때) 보여 줌 */
-  var attendDay = "", attendBox = null;
+  var attendDay = "", attendBox = null, attendMsg = null;
   function attend() {
     if (!touchStreak()) return false;
     attendDay = day(0);
     if (S.streak % 7 === 0) attendBox = { b: AV.give(S.av, "gold", KDay.wall()), why: S.streak + "일 연속 출석" };
     save();
-    toast("🔥 " + S.streak + "일 연속 출석!");
+    attendMsg = "🔥 " + S.streak + "일 연속 출석!";   /* 해설을 가리지 않게 문제를 다 풀고 나서 알림 (v70, screen()) */
     return true;
   }
   /* 끝 화면에서: 오늘 처음 출석한 세션이었나 (첫 문제에서 이미 올렸으면 그 기록으로) */
@@ -90,40 +157,60 @@
     var b = AV.give(S.av, kind, KDay.wall()); save();
     boxGet(b, why);
   }
-  var GQ = [], afterBoxOv = null, afterGets = null, getT = 0;
+  var LESSONBOX = "레슨에서 1개 이하로 틀리기";   /* 받는 법과 획득 창이 같은 말을 씀 (v73) */
+  var GQ = [], afterBoxOv = null, popped = false, getT = 0;
   function boxGet(b, why) { GQ.push({ b: b, why: why }); clearTimeout(getT); getT = setTimeout(nextGet, 30); }   /* 같은 때 받은 것이 다 모이게 조금 뒤에 */
-  /* 획득 창을 모두 닫은 뒤에 (없으면 바로). 장비 획득·배지 창이 상자 창과 겹치지 않게 */
-  function whenGetsDone(fn) { if (!GQ.length && !document.querySelector(".boxov")) fn(); else afterGets = fn; }
   /* 문제를 푸는 중이거나 다른 창(오프닝·이름 정하기·장비 획득·알림)이 떠 있으면 끝날 때까지 기다림 */
-  function getBusy() { return !S.seenOpen || !!sess || !!HS || !!document.querySelector(".boxov, .modal-bg, .gearget, .story, .screen.nick"); }
+  function getBusy() { return !S.seenOpen || !!sess || !!HS || !!document.querySelector(".boxov, .modal-bg, .gearget, .story, .screen.nick, .screen.bossscr"); }   /* 보스 소개·대결·결과(.bossscr) 동안도 미룸: 지도로 돌아온 뒤에 */
   function nextGet() {
     clearTimeout(getT);
     if (GQ.length && getBusy()) { getT = setTimeout(nextGet, 400); return; }
     var all = GQ.splice(0), many = all.length > 1, g = all[0];
-    if (!g) { var f = afterGets; afterGets = null; if (f) f(); return; }
+    if (!g) return;
+    popped = true;
     ["gold", "hidden"].forEach(function (q) { all.forEach(function (x) { if (x.b.k === q) g = x; }); });   /* 빛과 소리는 가장 좋은 상자로 */
     var bx = AV.BOXES[g.b.k], k = g.b.k === "gift" ? "normal" : g.b.k, reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
     var ov = h("div", { class: "boxov boxget k-" + k + (reduce ? "" : " anim"), role: "dialog", "aria-modal": "true", "aria-label": many ? "상자 " + all.length + "개 획득" : bx.name + " 획득" });
     function close() { ov.remove(); setTimeout(nextGet, 150); }
+    ov._drop = function () { ov.remove(); GQ = all.concat(GQ); clearTimeout(getT); getT = setTimeout(nextGet, 400); };   /* 보스전에 들어가면 접어 두었다가 지도로 돌아온 뒤 다시 */
     var fx = h("div", { class: "beam", "aria-hidden": "true" });
     if (k === "hidden") for (var q = 0; q < 10; q++) fx.append(h("i", { class: "spark", style: "--x:" + (8 + (q * 37) % 84) + "%;--y:" + (12 + (q * 53) % 60) + "%;--d:" + (q % 5) * 140 + "ms" }));
-    var title = h("h2", { tabindex: "-1" }, many ? ["상자 " + all.length + "개를 받았어요!"] : ["팽수는 ", h("b", { class: "gname", text: (boxPic(g.b.k) ? "" : bx.emoji + " ") + bx.name }), josa(bx.name, "을", "를") + " 손에 넣었다!"]);
+    var title = h("h2", { tabindex: "-1" }, many ? ["상자 " + all.length + "개를 받았어요!"] : [chName(chNow()) + josa(chName(chNow()), "은", "는") + " ", h("b", { class: "gname", text: (boxPic(g.b.k) ? "" : bx.emoji + " ") + bx.name }), josa(bx.name, "을", "를") + " 손에 넣었다!"]);
     ov.append.apply(ov, [fx].concat(many
       ? [title, h("ul", { class: "gotmany" }, all.map(function (x) { return h("li", null, [boxIcon(x.b.k, 80, true), h("b", { text: AV.BOXES[x.b.k].name }), h("small", { text: x.why || "" })]); }))]
       : [h("div", { class: "gotbox", "aria-hidden": "true" }, [boxIcon(g.b.k, 190, true)]), title, h("p", { class: "sub gwhy", text: g.why || "" })], [
 
       h("div", { class: "row" }, [h("button", { class: "btn ghost", text: "나중에", onclick: function () { close(); } }),
-        h("button", { class: "btn primary", "data-primary": "1", text: "지금 열기", onclick: function () { ov.remove(); openRun(all.map(function (x) { return x.b; })); } })])]));
+        h("button", { class: "btn primary", "data-primary": "1", text: many ? "전부 열기" : "지금 열기", onclick: function () { ov.remove(); var bs = all.map(function (x) { return x.b; }); if (many) openAll(bs, nextGet); else openRun(bs); } })])]));
     document.body.append(ov);
     Sfx.play(k === "normal" ? "ok" : "fanfare");
-    title.focus(); setTimeout(BoxFx.warm, 500);   /* 열기 전에 큰 빛 그림을 미리 */
+    boxChip(); title.focus(); setTimeout(BoxFx.warm, 500);   /* 열기 전에 큰 빛 그림을 미리 */
   }
   /* 받은 상자를 하나씩 이어서 열기. 열지 않고 [나중에]를 누르면 거기서 멈춤 */
-  function openRun(list) {
-    var b = list.shift(); if (!b) return nextGet();
-    var i = S.av.boxes.indexOf(b); if (i < 0) return openRun(list);
-    afterBoxOv = function () { if (S.av.boxes.indexOf(b) >= 0) nextGet(); else openRun(list); };
+  var boxRun = null;   /* 이어서 여는 중: { i: 몇 번째, n: 모두 몇 개 } (v71) */
+  /* 상자 창이 열린 채 보스전에 들어가면 대사가 멈추지 않게 창을 접음 (v73). 안 연 상자는 장비 탭에 그대로 */
+  function dropBoxes() { [].forEach.call(document.querySelectorAll(".boxov"), function (o) { if (o._drop) o._drop(); else o.remove(); }); }
+  function openRun(list, n) {
+    if (HS || document.querySelector(".screen.bossscr")) { boxRun = null; return nextGet(); }
+    n = n || list.length;
+    var b = list.shift(); boxRun = b ? { i: n - list.length, n: n } : null; if (!b) return nextGet();
+    var i = S.av.boxes.indexOf(b); if (i < 0) return openRun(list, n);
+    afterBoxOv = function () { if (S.av.boxes.indexOf(b) >= 0) { boxRun = null; nextGet(); } else openRun(list, n); };
     openBox(i);
+  }
+  /* 상자 여러 개를 한 번에 (v76): 모두 열어 저장하고, 나온 옷을 한 화면에. 가장 좋은 등급의 소리만 */
+  function openAll(list, then) {
+    var got = list.map(function (b) { var i = S.av.boxes.indexOf(b), r = i < 0 ? null : AV.open(S.av, i); if (r && r.dup) S.hardXp = (S.hardXp || 0) + r.xp; return r; }).filter(Boolean);
+    save(); boxChip(); if (!got.length) { if (then) then(); return; }
+    var top = Math.max.apply(null, got.map(function (r) { return AV.TI[r.tier.id]; }));
+    var ov = h("div", { class: "boxov boxget allget" + (calm() ? "" : " anim"), role: "dialog", "aria-modal": "true", "aria-label": "상자 " + got.length + "개를 열었어요" });
+    function close() { ov.remove(); if (then) then(); }
+    ov._drop = function () { ov.remove(); };
+    ov.append(h("div", { class: "beam", "aria-hidden": "true" }), h("h2", { text: "상자 " + got.length + "개를 열었어요!" }),
+      h("ul", { class: "gotmany" }, got.map(function (r) { return h("li", { style: "--tc:" + r.tier.color }, [h("span", { class: "gotpic" }, [cosIcon(r.item, 88)]), h("small", { class: "gott", text: r.tier.name }), h("b", { text: r.item.name }), h("small", { text: !r.dup ? "새 옷!" : r.allDone ? "하드 +" + r.xp + " XP" : "이미 있어요 · 조각 +1" })]); })),
+      h("p", { class: "sub", text: "장비 탭에서 입어 볼 수 있어요." }),
+      h("div", { class: "row" }, [h("button", { class: "btn primary", "data-primary": "1", text: "좋아!", onclick: close })]));
+    document.body.append(ov); Sfx.play(top >= 2 ? "fanfare" : "ok"); ov.querySelector(".btn").focus();
   }
   /* 입학 선물 (v34): 닉네임을 등록한 계정마다 상자 1번 (평소 일반, 이벤트 기간에는 AV.EVENTS 의 join 상자). 받은 표시는 계정 기록(Net)에 남겨서 진행을 초기화해도 다시 안 줌 */
   function joinGift() {
@@ -142,14 +229,17 @@
     var b = AV.give(S.av, k, KDay.wall()), e = AV.eventOn(KDay.wall()), g = e && e.gift;
     if (g && g.items) b.set = g.items.slice();   /* 새해 복주머니: 이 옷들 중 없는 것 */
     save();
-    setTimeout(function () { boxGet(b, g && g.msg || GIFT_MSG); }, wait); return true;
+    /* 공지("오면 드려요")와 겹치지 않게 받은 날엔 이 창 하나로 (v70) */
+    if (e && e.news) markNews(e);
+    setTimeout(function () { boxGet(b, (g && g.msg || GIFT_MSG) + (e && e.news && e.news.joinLine && joinWait() ? "\n" + e.news.joinLine : "")); }, wait); return true;
   }
-  var GIFT_MSG = "메리 크리스마스! 선물 상자예요";
+  var GIFT_MSG = "메리 크리스마스! 오늘 들어온 선물이에요";
   /* ───── 공지 (v34): 내용은 AV.EVENTS 의 news. 본 기록은 기기에 따로 저장해서 진행을 초기화해도 다시 안 뜸 ───── */
   var NEWSKEY = "rhcsa-news-v1";
   function newsNow() { var e = AV.eventOn(KDay.wall()); return e && e.news ? e : null; }
   function newsId(e) { return e.id + "-" + KDay.wall().getFullYear(); }
   function newsSeen() { try { var a = JSON.parse(localStorage.getItem(NEWSKEY)); return Array.isArray(a) ? a : []; } catch (x) { return []; } }
+  function markNews(e) { if (newsSeen().indexOf(newsId(e)) < 0) try { localStorage.setItem(NEWSKEY, JSON.stringify(newsSeen().concat(newsId(e)))); } catch (x) {} }
   function showNews(e, noJoin) {
     var n = e.news;
     modal(n.title, [h("div", { class: "newspic", "aria-hidden": "true" }, [boxIcon(n.pic, 150, true)]), h("p", { class: "newstext", text: n.text }),
@@ -159,9 +249,9 @@
   var newsCalm = 0;
   function newsTick() {
     var e = newsNow(); if (!e || newsSeen().indexOf(newsId(e)) >= 0) return;
-    newsCalm = getBusy() || GQ.length || afterBoxOv || afterGets || attendBox || !document.querySelector(".greet") ? 0 : newsCalm + 1;
+    newsCalm = getBusy() || GQ.length || afterBoxOv || popped || attendBox || !document.querySelector(".greet") ? 0 : newsCalm + 1;
     if (newsCalm < 2) { setTimeout(newsTick, 500); return; }
-    try { localStorage.setItem(NEWSKEY, JSON.stringify(newsSeen().concat(newsId(e)))); } catch (x) {}
+    markNews(e);
     showNews(e);
   }
   function streakBox() { var a = attendBox; if (!a) return false; attendBox = null; boxGet(a.b, a.why); return true; }
@@ -185,15 +275,20 @@
     (kids || []).forEach(function (c) { if (c == null || c === false) return; e.append(typeof c === "string" ? document.createTextNode(c) : c); });
     return e;
   }
-  function code(t) { return h("code", null, [t]); }
+  /* 명령을 낱말마다 묶어서 줄바꿈: "set-hostname" 이 하이픈에서 끊기지 않게 (v70). 한 줄보다 긴 낱말만 안에서 끊김 */
+  function words(t) { return String(t).split(/( +)/).map(function (w) { return /\S/.test(w) ? h("span", { class: "tk", text: w }) : w; }); }
+  function code(t) { return h("code", null, words(t)); }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   /* 시험 문제 캡처 (assets/problems). 캡처가 없으면 cond 글로 대신 */
   function probPics(n) { return (typeof Assets !== "undefined" && Assets.problem) ? Assets.problem(n) : []; }
   /* 로컬 캡처 → 없으면(onerror) 초대된 사용자는 서버에서 받아 보여 주고, 아니면 안내 */
+  /* 캡처 파일은 개발 PC 에만 있음: 그 밖에서는 찾지 않음 (404 기록이 안 남게, v70) */
+  function probLocal() { return !window.ADMIN && /^(localhost|127\.0\.0\.1|)$/.test(location.hostname); }
   function probImg(p, n, i, cls) {
-    var tried = false;
-    return h("img", { class: cls, src: p.src, alt: "시험 문제 " + n + (i ? " (" + (i + 1) + ")" : "") + " 캡처", loading: "lazy", onerror: function () {
-      var im = this; if (tried) return; tried = true;
+    var tried = false, loc = probLocal();
+    var img = h("img", { class: cls, src: loc ? p.src : "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", alt: "시험 문제 " + n + (i ? " (" + (i + 1) + ")" : "") + " 캡처", loading: "lazy", hidden: loc ? null : true, onerror: function () { miss(this); } });
+    function miss(im) {
+      if (tried) return; tried = true;
       var a = Net.acct(), pn = p.id.replace("problem.", "");
       function note(t) {
         var pv = im.closest(".pv"), z = pv && pv.nextElementSibling, pc = im.closest(".probcard");
@@ -202,8 +297,10 @@
         if (pc && !pc.querySelector("img")) { var pb = pc.querySelector(".btn"); if (pb) pb.remove(); }
       }
       if (!a || !a.invited) return note("🔒 문제 캡처는 초대 링크로 들어온 사람만 볼 수 있어요. 아래 요약 글로 풀어 보세요.");
-      Net.problem(pn).then(function (u) { im.src = u; }, function (e) { note(/NOT_INVITED/.test(e.message) ? "🔒 문제 캡처는 초대 링크로 들어온 사람만 볼 수 있어요." : "그림을 불러오지 못했어요. 인터넷 연결을 확인해 주세요."); });
-    } });
+      Net.problem(pn).then(function (u) { im.src = u; im.hidden = false; }, function (e) { note(/NOT_INVITED/.test(e.message) ? "🔒 문제 캡처는 초대 링크로 들어온 사람만 볼 수 있어요." : "그림을 불러오지 못했어요. 인터넷 연결을 확인해 주세요."); });
+    }
+    if (!loc) setTimeout(function () { miss(img); }, 0);   /* 화면에 붙은 뒤 바로 서버(초대된 사람)나 안내로 */
+    return img;
   }
   function showProblem(n) {
     var l = LBY[n], pics = probPics(n), wrap = h("div", { class: "pv" });
@@ -215,6 +312,7 @@
     wrap.onclick = function (e) { if (e.target.tagName === "IMG") zoom(); };
     var body = [h("p", { class: "sub", text: "시험 문제 원문이에요. 그림을 누르면 커지고, 옆으로 밀어 볼 수 있어요." }), wrap];
     if (pics.length) body.push(zb);
+    if (l.typo) body.push(h("p", { class: "typo", text: "✏️ " + l.typo }));
     body.push(h("p", { class: "sub", style: "margin-top:10px", text: "요약: " + l.cond }));
     modal("문제 " + n + ". " + l.t, body, [{ text: "닫기", cls: "primary" }]);
   }
@@ -228,8 +326,10 @@
     return c;
   }
   var toastT;
-  function toast(msg) { var t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove("show"); }, 2200); }
-  function screen(cls) { stopWear(); closeModal(); document.documentElement.removeAttribute("data-hard"); if (nodeIO) { nodeIO.disconnect(); nodeIO = null; } app.textContent = ""; window.scrollTo(0, 0); var s = h("main", { class: "screen " + (cls || "") }); app.append(s); return s; }
+  var toastNow = false;
+  function toastOld() { if (toastNow) return; clearTimeout(toastT); var t = document.getElementById("toast"); if (t) t.classList.remove("show"); }   /* 화면이 바뀌면 앞 화면의 알림은 바로 치움. 같은 동작에서 띄우고 옮긴 것(알림 → 새 화면)만 둠 (v71: 시간으로 봐주던 것을 없앰) */
+  function toast(msg) { toastNow = true; setTimeout(function () { toastNow = false; }, 0); var t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove("show"); }, 2200); }
+  function screen(cls) { stopWear(); toastOld(); if (attendMsg) setTimeout(function () { if (!attendMsg || sess || HS) return; var m = attendMsg; attendMsg = null; toast(m); }, 700); if (window.Voice) { Voice.stop(); voiceSync(); } closeModal(); document.documentElement.removeAttribute("data-hard"); if (nodeIO) { nodeIO.disconnect(); nodeIO = null; } app.textContent = ""; window.scrollTo(0, 0); var s = h("main", { class: "screen " + (cls || "") }); app.append(s); return s; }
 
   var modalEl = null, modalBack = null;
   function modal(title, body, actions) {
@@ -239,7 +339,7 @@
     var head = h("div", { class: "row", style: "margin:0 0 6px" }, [h("h2", { class: "boxname", style: "flex:1;margin:0" }, [].concat(title)), h("button", { class: "iconbtn", "aria-label": "닫기", text: "✕", onclick: closeModal })]);
     var box = h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": label }, [head].concat(body));
     var row = h("div", { class: "row" });
-    actions.forEach(function (a) { row.append(h("button", { class: "btn " + (a.cls || "ghost"), text: a.text, onclick: function () { closeModal(); if (a.fn) a.fn(); } })); });
+    actions.forEach(function (a) { row.append(h("button", { class: "btn " + (a.cls || "ghost"), text: a.text, onclick: function () { if (a.stay && a.stay()) return; closeModal(); if (a.fn) a.fn(); } })); });
     box.append(row);
     modalEl = h("div", { class: "modal-bg", onclick: function (e) { if (e.target === modalEl) closeModal(); } }, [box]);
     document.body.append(modalEl);
@@ -318,7 +418,7 @@
     if (hard === hardMode()) return;
     endPeek();
     S.set.hardMap = hard; if (hard) S.set.hardTried = true;
-    save();
+    save(); if (AV.chOf(S.av.ch) !== "hero") pushScore();   /* 캐릭터가 바뀌니 랭킹 얼굴도 */
     /* 보고 있던 유닛이 그대로 보이게: 화면 위쪽에 걸친 유닛과 그 위치를 기억 */
     var us = [].slice.call(document.querySelectorAll(".unit")), top = null;
     us.forEach(function (u, i) { var y = u.getBoundingClientRect().top; if (top === null || y < 220) top = { i: i, y: y }; });
@@ -326,6 +426,7 @@
     Sfx.play("tap");
     home();
     flare(hard);
+    if (hard && S.seenHard !== HSTORY) { S.seenHard = HSTORY; save(); setTimeout(function () { playHardStory(false, home); }, 750); }   /* v53: 처음 하드를 켜면 대마왕 성 이야기 */
     var b = document.querySelector(hard ? ".ms-hard" : ".ms-basic"); if (b) b.focus({ preventScroll: true });
   }
   /* 모드를 바꿀 때 짧은 불길(하드) / 서리(기본). 0.7초 */
@@ -342,7 +443,7 @@
   }
   /* 하드 경로: 최종 평가·엔딩은 하드 문제가 없어서 안 보임. 노드를 누르면 바로 하드 시작 */
   function hardPath(s) {
-    var OFF = [10, 44, 62, 44, 10, 44], target = null, first = null;
+    var OFF = [10, 44, 62, 44, 10, 44], target = null, first = null, foe = null;
     var artHot = Assets.A["node.hard"], artDone = Assets.A["node.hard.done"];
     UNITS.forEach(function (u, ui) {
       var ls = u.ls.filter(function (n) { return HB.forLesson(n).length; }); if (!ls.length) return;
@@ -352,7 +453,7 @@
       ls.forEach(function (n, k) {
         var l = LBY[n], open = hardOpen(n), x = hardState(n), st = open ? x.st : "shut", art = open && (st === "new" ? artHot : artDone);
         var b = h("button", { class: "node hn " + st + (x.note ? " noted" : "") + (art && art.src ? " art" : ""), style: "--x:" + side * OFF[k % OFF.length] + "px;--nd:-" + (n * 1.7 % 5).toFixed(1) + "s",
-          "aria-label": "문제 " + n + " " + l.t + " 하드 모드, " + ({ new: "새 문제", done: "완료", perfect: "퍼펙트", shut: "잠김. 쉬운 모드로 이 레슨을 먼저 끝내세요" })[st] + (x.note ? ", 오답 노트에 있음" : ""),
+          "aria-label": "문제 " + n + " " + l.t + " 하드 모드, " + ({ new: "새 문제", done: "완료", perfect: "퍼펙트", shut: "잠김. " + hardShutMsg(n) })[st] + (x.note ? ", 오답 노트에 있음" : ""),
           onclick: function () { startHard(n); } }, [
           h("span", { class: "aura", "aria-hidden": "true" }, [h("i"), h("i"), h("i")]),
           h("span", { class: "dot", "aria-hidden": "true", style: art && art.src ? "background-image:url(" + art.src + ")" : null }, [h("em", { class: "crk" }), h("i", { text: ({ new: String(n), done: "✓", perfect: "👑", shut: "🔒" })[st] })]),
@@ -363,31 +464,42 @@
         if (!first && st === "new") first = b;
         p.append(b);
       });
+      var be = bossEl(ui, ls, side); if (ui === lastBoss) foe = be; p.append(be);
       s.append(p);
     });
     s.append(h("p", { class: "sub", style: "text-align:center;margin:20px 0", text: "누르면 하드 문제 3~5개가 나와요. 할 때마다 값이 바뀌어요." }));
+    s.append(h("div", { class: "row", style: "justify-content:center;flex-wrap:wrap;margin-bottom:24px" }, [h("button", { class: "btn ghost small", text: "📜 하드 이야기 다시 보기", onclick: function () { playHardStory(false, home); } }), hardEndBtn(home, "btn ghost small")]));
     /* 화면에 보이는 노드와 용암만 움직임 (.live) */
     var ns = [].slice.call(s.querySelectorAll(".hn, .hardu"));
     if (typeof IntersectionObserver === "function") {
       nodeIO = new IntersectionObserver(function (es) { es.forEach(function (e) { e.target.classList.toggle("live", e.isIntersecting); }); }, { rootMargin: "40px" });
       ns.forEach(function (b) { nodeIO.observe(b); });
     } else ns.forEach(function (b) { b.classList.add("live"); });
-    return target || first;
+    lastBoss = -1; return foe || target || first;
   }
   /* 스위치로 바꾼 직후면 보던 유닛 자리로, 아니면 할 노드로 */
+  var lastBoss = -1;
   function mapScroll(el) {
     var a = mapAnchor; mapAnchor = null;
     if (a) { var u = document.querySelectorAll(".unit")[a.i]; if (u) window.scrollBy(0, u.getBoundingClientRect().top - a.y); return; }
     if (el) el.scrollIntoView({ block: "center" });
   }
 
+  /* 홈의 '열지 않은 상자' 칩: 상자를 열거나 받을 때마다 다시 그림 (v71). 없으면 빈 줄(안 보임) */
+  function boxChip(root) {
+    var r = (root || document).querySelector("#boxRow"), nb = S.av.boxes.length; if (!r) return;
+    r.textContent = "";
+    if (nb) r.append(h("button", { class: "chip boxchip", "aria-label": "열지 않은 상자 " + nb + "개, 장비 탭에서 열기", onclick: function () { go("gear"); } }, [boxPic(S.av.boxes[0].k) ? boxIcon(S.av.boxes[0].k, 36) : "🎁", h("span", { class: "nbadge", text: String(nb) })]));
+  }
+
   /* ───── 홈: 학습 경로 ───── */
   function home() {
-    endPeek();
+    endPeek(); popped = false;   /* 지도에 올 때마다 저절로 뜨는 창은 하나까지: 창이 나왔으면 공지는 다음에 지도로 왔을 때 (v76) */
     if (attendBox) setTimeout(streakBox, 500);
+    if (GQ.length) { clearTimeout(getT); getT = setTimeout(nextGet, 0); }   /* 미뤄 둔 상자 창은 지도에 오자마자. 늦게 떠서 다음 화면을 덮지 않게 (v74) */
     var s = screen("tabbed"), hard = hardMode(), sb = statsBar();
     if (hard) document.documentElement.setAttribute("data-hard", "");
-    sb.append(modeSwitch()); s.append(sb);
+    sb.append(modeSwitch()); s.append(sb); s.append(bgmSlider("onmap")); bgmSync(); bgmAsk();
     var pct = Math.min(100, Math.round(S.todayXp / GOAL * 100));
     var pend = loadSess();
     var line = hard ? ["단계 안내는 없어요. 진짜 시험처럼!", "값이 매번 바뀌어요. 외우지 말고 이해해요.", "하나도 안 틀리면 👑 퍼펙트!"][KDay.wall().getDate() % 3] : pend ? "풀던 레슨부터 이어서 해 볼까요?" : S.hearts <= 0 ? "복습 탭의 오답 복습을 끝내면 하트가 3개 차요!" : pct >= 100 ? "오늘 목표 달성! 멋져요" :
@@ -398,11 +510,10 @@
           h("div", { class: "row sub" }, [h("span", { text: "오늘 목표 " + Math.min(S.todayXp, GOAL) + " / " + GOAL + " XP" }), h("span", { style: "margin-left:auto", text: pct >= 100 ? "달성!" : "" })]),
           h("div", { class: "bar", role: "progressbar", "aria-label": "오늘 목표", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct) }, [h("i", { style: "width:" + pct + "%" })])
         ])])]));
-    var ev = AV.eventOn(KDay.wall()), nb = S.av.boxes.length;
+    var ev = AV.eventOn(KDay.wall());
     if (ev) s.append(h("button", { class: "evbanner", text: AV.bannerText(S.av, ev, KDay.wall()), onclick: function () { if (dayGift(0)) home(); else if (ev.news) showNews(ev); } }));
     /* v19: 출석 줄과 큰 제목은 뺌 (출석 진행은 장비 탭 '받는 법'). 열지 않은 상자가 있을 때만 상자 칩 */
-    if (nb) s.append(h("div", { class: "avrow" }, [
-      h("button", { class: "chip boxchip", "aria-label": "열지 않은 상자 " + nb + "개, 장비 탭에서 열기", onclick: function () { go("gear"); } }, [boxPic(S.av.boxes[0].k) ? boxIcon(S.av.boxes[0].k, 36) : "🎁", h("span", { class: "nbadge", text: String(nb) })])]));
+    s.append(h("div", { class: "avrow", id: "boxRow" })); boxChip(s);
     var doneCount = ORDER.filter(function (n) { return S.done[n]; }).length;
     if (pend) {
       var left = pend.total - pend.solved;
@@ -458,6 +569,9 @@
         function () { if (!ok) toast("이 유닛의 레슨을 모두 끝내면 열려요"); else unitIntro(ui); }, " review");
       /* 유닛 레슨을 다 끝냈고 아직 못 깬 최종 평가: 노드 위에 장비 말풍선 */
       /* 장비 말풍선이 있으면 그게 '시작!' 표시를 대신함 (겹치지 않게) */
+      /* 🏆 이모지는 윈도우 10 글꼴에서 굵은 검은 테두리가 있음 → 랭킹 탭의 수채 트로피 그림으로 (v64) */
+      var tp = Assets.A["tab.rank"];
+      if (ok && tp && tp.src) { var ti = fe.querySelector(".dot i"); ti.textContent = ""; ti.append(h("img", { class: "trophy", src: tp.src, alt: "" })); }
       if (gearHint) { var st0 = fe.querySelector(".start"); if (st0) st0.remove(); }
       if (ok) { fe.setAttribute("aria-label", fe.getAttribute("aria-label") + ", " + examSay(ui)); }
       if (gearHint) fe.classList.add("hasbub"), fe.prepend(h("span", { class: "gearbub", "aria-hidden": "true" }, [Mascot.icon(Mascot.items[ui].id, 26), h("b", { text: "여기를 깨면 장비 획득!" })]));
@@ -570,8 +684,7 @@
     S.stage = { mode: "unit", unit: ui }; save();
     if (S.hearts <= 0) return heartsOut(true);
     /* 최종 평가: 이 유닛 레슨 문제 중 무작위 8문제, 레슨마다 돌아가며 뽑고 유형은 고루 */
-    var items = QZ.examPick(UNITS[ui].ls.map(function (n) { return LBY[n].s; }), EXAM_N), used = {};
-    var qs = items.map(function (it) { return { kind: "item", item: it, type: S.set.typing ? "typed" : QZ.spreadType(QZ.basicTypes(it), used) }; });
+    var qs = QZ.examPlan(UNITS[ui].ls.map(function (n) { return LBY[n].s; }), EXAM_N, QZ.basicTypes).map(function (q) { return { kind: "item", item: q.item, type: S.set.typing ? "typed" : q.type }; });
     startSession({ mode: "unit", unit: ui, qs: qs, hearts: true, title: "유닛 " + (ui + 1) + " 최종 평가", intro: UNITS[ui].d });
   }
   function reviewPool() {
@@ -776,7 +889,7 @@
     var box = h("div", { class: "choices", role: "group", "aria-label": "선택지" }), sel = -1, btns = [];
     opts.forEach(function (o, i) {
       var b = h("button", { class: "choice", "aria-pressed": "false", "data-choice": String(i + 1), onclick: function () { if (q.done) return; sel = i; btns.forEach(function (x, j) { x.setAttribute("aria-pressed", j === i ? "true" : "false"); }); if (onPick) onPick(o); refreshCheck(); } },
-        [h("span", { class: "k", "aria-hidden": "true", text: String(i + 1) }), h("span", { text: o.text })]);
+        [h("span", { class: "k", "aria-hidden": "true", text: String(i + 1) }), h("span", null, words(o.text))]);
       btns.push(b); box.append(b);
     });
     area.append(box);
@@ -804,7 +917,7 @@
   function uiBlank(q, area) {
     var b = QZ.blank(q.item), slotEl = h("span", { class: "blank", "aria-label": "빈칸", text: "?" });
     var sent = h("div", { class: "sentence", "aria-label": QZ.word(q.item) + " 문장" });
-    b.tokens.forEach(function (w, i) { if (i) sent.append(" "); sent.append(i === b.idx ? slotEl : w); });
+    b.tokens.forEach(function (w, i) { if (i) sent.append(" "); sent.append(i === b.idx ? slotEl : h("span", { class: "tk", text: w })); });
     area.append(sent);
     var cl = choiceList(q, area, shuffle(b.choices), function (o) { slotEl.textContent = o.text; slotEl.setAttribute("aria-label", "빈칸: " + o.text); });
     return {
@@ -819,7 +932,7 @@
     inp.addEventListener("input", refreshCheck);
     inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); if (!q.done && Q.impl.ready()) check(); else if (q.done) nextQ(); } });
     var keys = h("div", { class: "keys", "aria-label": "기호 입력 도우미" });
-    ["-", "/", ":", "=", ".", "*", "|", ">", "{}", "\\;", "%", "~"].forEach(function (k) {
+    ["-", "/", ":", "=", ".", "*", "|", ">", "[", "]", "{}", "\\;", "%", "~"].forEach(function (k) {
       keys.append(h("button", { type: "button", "aria-label": k + " 넣기", text: k, onclick: function () {
         var st = inp.selectionStart == null ? inp.value.length : inp.selectionStart, en = inp.selectionEnd == null ? st : inp.selectionEnd;
         inp.value = inp.value.slice(0, st) + k + inp.value.slice(en); inp.focus(); inp.setSelectionRange(st + k.length, st + k.length); refreshCheck();
@@ -933,6 +1046,7 @@
     } else {
       ok = RJ.judge(ans, it);
       if (!ok) why = RJ.explain(ans, it);
+      if (!ok && /examample/.test(ans)) why = [{ text: LBY[it.n].typo }];   /* 원문 그림의 오타를 그대로 쓴 경우 (v73) */
     }
     Q.done = true; attend();
     feedback(ok, { ans: ans, why: why });
@@ -959,10 +1073,11 @@
       if (!q.retry) sess.first++;
       /* 따라 쓰기(힌트 4)로 맞힌 문항은 오답 노트에 남김 */
       if (it && q.type === "typed" && q.hints >= 4) S.miss[it.id] = (S.miss[it.id] || 0) + 1;
-      else if (it && S.miss[it.id]) S.miss[it.id] = Math.max(0, S.miss[it.id] - 1);
+      else if (it && S.miss[it.id] && sess.missed.indexOf(it) < 0) S.miss[it.id] = Math.max(0, S.miss[it.id] - 1);
     } else {
       sess.wrong++;
-      if (it) { S.miss[it.id] = (S.miss[it.id] || 0) + 1; if (sess.missed.indexOf(it) < 0) sess.missed.push(it); }
+      /* 이번에 틀린 문항은 바로 다시 맞혀도 노트에 남김: 나중에 복습에서 맞히면 빠짐 (v75) */
+      if (it && sess.missed.indexOf(it) < 0) { S.miss[it.id] = (S.miss[it.id] || 0) + 1; sess.missed.push(it); }
       if (sess.cfg.hearts && !info.idk && !(q.type === "typed" && q.hints >= 4)) {
         loseHeart();
         var hs = app.querySelector(".hearts");
@@ -986,7 +1101,7 @@
       if (!ok) fb.append(h("p", { text: sess.cfg.hearts ? "하트 1개가 줄었어요. 끝에 짝 맞추기가 한 번 더 나와요." : "끝에 짝 맞추기가 한 번 더 나와요." }));
     } else {
       fb.append(h("div", { class: "ttl", text: ok ? "정답이에요! +" + gain + " XP" + (q.hints ? " (힌트 " + q.hints + "번 사용)" : "") : info.idk ? "정답을 확인해 볼까요" : "아쉬워요, 정답은" }));
-      fb.append(h("div", { class: "ans", "aria-label": "정답" }, [it.a]));
+      fb.append(h("div", { class: "ans", "aria-label": "정답" }, words(it.a)));
       if (ok && RJ.norm(info.ans) !== RJ.norm(it.a)) fb.append(h("p", { text: "내 답도 같은 뜻이라 정답이에요. 위는 풀이 표기예요." }));
       if (!ok && info.why && info.why.length) {
         var wl = h("ul"); info.why.forEach(function (w) { wl.append(h("li", { text: w.text })); });
@@ -1007,7 +1122,10 @@
     var foot = q.ui.foot; foot.textContent = "";
     var next = h("button", { class: "btn primary", "data-primary": "1", id: "nextBtn", text: "계속", onclick: nextQ });
     foot.append(fb, next);
-    next.focus();
+    next.focus({ preventScroll: true });
+    /* 안내창이 고른 보기(없으면 정답 보기)를 가리면 그만큼 올림 (v73) */
+    var pk = app.querySelector(".choice.wrong") || app.querySelector(".choice.right") || app.querySelector(".slot");   /* 조각 맞추기는 놓은 조각 줄 (v74) */
+    if (pk) { var over = pk.getBoundingClientRect().bottom + 8 - foot.getBoundingClientRect().top; if (over > 0) window.scrollBy(0, over); }
   }
   function nextQ() {
     sess.queue.shift();
@@ -1040,7 +1158,7 @@
     if (c.mode === "unit") AV.examCheck(S.av, c.unit, AV.examClean(sess)).forEach(function (k) { put(k, k === "gold" ? "유닛 " + (c.unit + 1) + " 최종 평가 통과" : "최종 평가를 힌트 없이 다 맞혔어요"); });
     if (c.mode === "lesson" || c.mode === "unit") boxes = AV.lessonCheck(S.av, c.mode === "lesson" ? c.n : "u" + c.unit, c.mode === "lesson" ? sess.wrong : 99, day(0));
     else boxes = AV.reviewCheck(S.av, day(0));   /* 복습 종류는 아무거나. 끝까지 풀었을 때만 여기로 옴 */
-    var WHY = { first: "1개 이하로 틀렸어요", day1: c.mode === "unit" ? "오늘의 첫 평가" : "오늘의 첫 레슨", day: "오늘 레슨 3개", rev: "오늘의 복습" };
+    var WHY = { first: LESSONBOX, day1: c.mode === "unit" ? "오늘의 첫 평가" : "오늘의 첫 레슨", day: "오늘 레슨 3개", rev: "오늘의 복습" };
     boxes.forEach(function (w) { put("normal", WHY[w]); });
     if (newItem >= 0) { gearSpark = true; S.gearShow = ownedCount(); }
     var perfect = sess.wrong === 0 ? Bonus.PERFECT : 0, base = sess.xp + bonus + perfect;
@@ -1054,19 +1172,18 @@
     if (c.kind === "challenge" || S.set.typing) S.hardXp = (S.hardXp || 0) + total;
     Sfx.play("fanfare");
     var badge = newDay ? Bonus.badgeFor(S.streak, S.badges) : 0; if (badge) S.badges[badge] = day(0);
-    var chestNow = Bonus.chestReady(S.todayXp, S.chestDay, day(0));   // 상자를 실제로 열 때 chestDay 기록 (창을 그냥 닫아도 다음에 다시 나옴)
+    var chestNow = Bonus.chestReady(S.todayXp, S.chestDay, day(0));
+    /* 보상은 창으로 띄우지 않고 결과 화면의 '받은 보상' 카드 하나에 (v76) */
+    var goal = null;
+    if (chestNow) { S.chestDay = day(0); goal = Bonus.chest(Math.random, S.hearts >= MAXH); if (goal.kind === "heart") S.hearts = Math.min(MAXH, S.hearts + 1); else addXp(goal.n); }
+    if (attendBox) { gets.unshift(attendBox); attendBox = null; }
     save();
     clearSess();
-    setTimeout(function () {
-      streakBox();
-      gets.forEach(function (x) { boxGet(x.b, x.why); });
-      whenGetsDone(function () { run(0); });
-    }, 600);
     var s = screen();
     s.append(h("div", { class: "done-hero" }, [Mascot.el("happy", 128, "hop"),
       h("h1", { tabindex: "-1", text: (c.mode === "lesson" ? "레슨 완료!" : c.mode === "unit" ? "최종 평가 통과!" : "복습 완료!") }), h("p", { class: "sub", text: c.title })]));
     s.append(h("div", { class: "tiles3" }, [
-      h("div", null, [h("b", { style: "color:var(--xp)", text: "+" + total }), h("span", { text: "XP 합계" })]),
+      h("div", null, [h("b", { style: "color:var(--xp)", text: "+" + (total + (goal && goal.n && goal.kind === "xp" ? goal.n : 0)) }), h("span", { text: "XP 합계" })]),
       h("div", null, [h("b", { style: "color:var(--good)", text: acc + "%" }), h("span", { text: "한 번에 맞힘" })]),
       h("div", null, [h("b", { style: "color:var(--fire)", text: "🔥 " + S.streak }), h("span", { text: newDay ? "연속 학습일 +1" : "오늘 이미 학습" })])
     ]));
@@ -1075,7 +1192,31 @@
     if (perfect) bl.append(h("li", { class: "hl" }, [h("span", { text: "⭐ 완벽 보너스 (한 번도 안 틀림)" }), h("b", { text: "+" + perfect })]));
     if (sb) bl.append(h("li", { class: "hl" }, [h("span", { text: "🔥 연속 보너스 (" + S.streak + "일, +" + Bonus.streakPct(S.streak) + "%)" }), h("b", { text: "+" + sb })]));
     else bl.append(h("li", { class: "sub" }, [h("span", { text: "🔥 연속 3일부터 연속 보너스 +10%" })]));
-    s.append(h("div", { class: "card" }, [bl]));
+    var bc0 = h("div", { class: "card" }, [bl]); s.append(bc0);
+    var rw = h("ul", { class: "rwlist" }), ng = newItem >= 0 ? Mascot.items[newItem] : null;
+    function rwRow(pic, name, why) { rw.append(h("li", null, [h("span", { class: "rwpic", "aria-hidden": "true" }, [pic]), h("span", null, [h("b", { text: name }), h("small", { text: why })])])); }
+    if (goal) rwRow(goal.kind === "heart" ? "❤️" : "⚡", goal.kind === "heart" ? "하트 +1" : "보너스 +" + goal.n + " XP", "오늘 목표 " + Bonus.GOAL + " XP 달성");
+    if (badge) rwRow("🏅", "연속 " + badge + "일 배지 · " + BADGE_NAME[badge], badge === 7 || badge === 14 ? "연속 보호권 1개도 받았어요" : "장비 탭 배지 모음에 있어요");
+    if (ng) rwRow(Mascot.icon(ng.id, 40), ng.name, "새 장비");
+    gets.forEach(function (x) { rwRow(boxIcon(x.b.k, 40), AV.BOXES[x.b.k].name, x.why || ""); });
+    if (rw.children.length) {
+      var rc = h("div", { class: "card rwcard" }, [h("h3", { text: "🎁 받은 보상" }), rw]);
+      if (gets.length) {
+        var ob = h("button", { class: "btn ghost", text: gets.length > 1 ? "상자 " + gets.length + "개 전부 열기" : "상자 열기", onclick: function () {
+          var bs = gets.map(function (x) { return x.b; }).filter(function (b) { return S.av.boxes.indexOf(b) >= 0; });
+          function after() { if (gets.some(function (x) { return S.av.boxes.indexOf(x.b) >= 0; })) return; ob.disabled = true; ob.textContent = "모두 열었어요 ✓"; }
+          if (bs.length > 1) openAll(bs, after); else if (bs.length) { openBox(S.av.boxes.indexOf(bs[0])); afterBoxOv = after; }
+        } });
+        rc.append(ob, h("p", { class: "sub", text: "나중에 장비 탭에서 열어도 돼요." })); setTimeout(BoxFx.warm, 500);
+      }
+      bc0.before(rc);   /* 보상이 먼저 보이게 */
+    }
+    if (c.mode === "unit" && hardUnlocked() && newItem < 0) {
+      var hb2 = Boss.of(c.unit), hx = Boss.state(S, c.unit, UNITS[c.unit].ls);
+      s.append(h("div", { class: "card" }, [h("h3", { text: "🔥 하드 보스 · " + hb2.name }),
+        h("p", { text: hx.st === "beaten" ? "이미 물리친 보스예요. 다시 도전할 수 있어요." : hx.st === "ready" ? "이 유닛의 보스에게 도전할 수 있어요." : hx.open ? "하드 문제 " + hx.left + "개를 더 깨면 도전할 수 있어요." : "유닛 " + c.unit + " 보스를 먼저 물리치면 열려요." }),
+        h("button", { class: "btn ghost", text: hx.st === "shadow" ? "하드 지도로" : "보스에게 가기", onclick: function () { S.set.hardMap = true; S.set.hardTried = true; save(); lastBoss = c.unit; if (hx.st === "shadow") home(); else bossIntro(c.unit); } })]));
+    }
     var hn = QZ.hintNote(sess.hints, sess.hintOk); if (hn) msg.push(hn);
     if (c.mode === "unit" && !AV.gotExamBox(S.av, "hidden", c.unit)) s.append(h("p", { class: "card xmiss" }, [boxIcon("hidden", 36), h("span", { text: "힌트 없이 다 맞히면 히든 상자" })]));
     msg.filter(Boolean).forEach(function (m) { s.append(h("p", { class: "card", text: m })); });
@@ -1085,38 +1226,38 @@
       s.append(h("div", { class: "card" }, [h("h3", { text: "틀린 문항 다시 보기" }), ol, h("p", { class: "sub", style: "margin-top:8px", text: "복습 탭의 '오답 복습'에서 다시 풀 수 있어요." })]));
     }
     var again = c.mode === "lesson" ? function () { startLesson(c.n); } : c.mode === "unit" ? function () { startUnit(c.unit); } : c.kind === "one" ? reviewHome : function () { startReview(c.kind); };
-    s.append(h("div", { class: "qfoot" }, [h("div", { class: "row" }, [h("button", { class: "btn ghost", text: "한 번 더", onclick: again })]),
-      h("button", { class: "btn primary", "data-primary": "1", text: "계속", onclick: home })]));
+    s.append(h("div", { class: "qfoot" }, [ng ? null : h("div", { class: "row" }, [h("button", { class: "btn ghost", text: "한 번 더", onclick: again })]),
+      h("button", { class: "btn primary", "data-primary": "1", text: "계속", onclick: ng ? function () { itemGet(newItem); } : home })]));   /* 새 장비를 얻었으면 장비 창 하나를 거쳐 지도로 */
     sess = null;
     s.querySelector("h1").focus();
     pushScore();
-    var pops = [];
-    if (badge) pops.push(function (nx) { badgeGet(badge, nx); });
-    if (chestNow) pops.push(function (nx) { openChest(nx); });
-    if (newItem >= 0) pops.push(function () { itemGet(newItem); });
-    /* 배지·목표 상자·장비 창은 상자 획득 창이 모두 끝난 뒤에 */
-    function run(i) { if (pops[i]) setTimeout(function () { pops[i](function () { run(i + 1); }); }, i ? 650 : 50); }
   }
   /* ═════ 하드 모드 (v19): 하드 전용 문제 은행(HB)에서 무작위 3~5문제. 단계 안내 없음.
      시나리오·장애 해결·속도전은 가짜 시스템(SIM) 상태로, 설정 파일은 칸별로 채점 ═════ */
   var HS = null;
   var HTYPE_XP = { scenario: 40, config: 30, trouble: 40, speed: 30 };
-  var HREAD = /^(cat|ls|ll|grep|head|tail|less|more|lsblk|blkid|df|findmnt|free|id|getent|ip|vgs|pvs|lvs|vgdisplay|lvdisplay|pvdisplay|getenforce|getsebool|chronyc|ps|pgrep|top|journalctl|which|rpm|hostname|pwd|whoami|date|wc|sort|tar t|tar -t)\b|^systemctl( --user)? (status|is-|list)|^(tuned-adm (active|recommend|list))|^nmcli (con|connection) show|^swapon --show|^passwd -S|^chage -l|^crontab -l|^firewall-cmd --(list|get|query|state)|^semanage \w+ -l|^podman (ps|images)|^loginctl show|^mount -a$|^mount$|^timedatectl( status)?$/;
+  var HREAD = /^(cat|ls|ll|grep|head|tail|less|more|lsblk|blkid|df|findmnt|free|id|getent|ip|vgs|pvs|lvs|vgdisplay|lvdisplay|pvdisplay|getenforce|getsebool|chronyc|ps|pgrep|top|journalctl|which|rpm|hostname|pwd|whoami|date|wc|sort|tar t|tar -t|cd)\b|^systemctl( --user)? (status|is-|list)|^(tuned-adm (active|recommend|list))|^nmcli (con|connection) show|^swapon --show|^passwd -S|^chage -l|^crontab -l|^firewall-cmd --(list|get|query|state)|^semanage \w+ -l|^podman (ps|images)|^loginctl show|^mount -a$|^mount$|^timedatectl( status)?$/;
   /* 하드 모드 (v19): 모든 유닛의 최종 평가를 통과한 뒤 열림. 이미 하드를 한 번이라도 푼 저장은 잠그지 않음 */
   var HARD_LOCK_MSG = "기본 모드를 모두 끝내면 하드 모드가 열려요";
   function hardUnlocked() { return allUnits() || Object.keys(S.hardDone || {}).length > 0 || Object.keys(S.hardNote || {}).length > 0; }
-  function hardOpen(n) { return hardUnlocked() && !!S.done[n]; }
+  /* v53: 하드는 앞 유닛 보스를 물리쳐야 열림. 이미 푼 하드 문제는 계속 열림 */
+  function unitOf(n) { for (var i = 0; i < UNITS.length; i++) if (UNITS[i].ls.indexOf(n) >= 0) return i; return 0; }
+  function hardOpen(n) { return hardUnlocked() && !!S.done[n] && (Boss.unitOpen(S, unitOf(n)) || !!S.hardDone[n]); }
+  function hardShutMsg(n) { return S.done[n] ? "유닛 " + unitOf(n) + " 보스를 물리치면 열려요" : "쉬운 모드로 이 레슨을 끝내면 하드 모드가 열려요"; }
   function startHard(n) {
     if (!hardUnlocked()) { toast(HARD_LOCK_MSG); return; }
-    if (!hardOpen(n)) { toast("쉬운 모드로 이 레슨을 끝내면 하드 모드가 열려요"); return; }
+    if (!hardOpen(n)) { toast(hardShutMsg(n)); return; }
     var seed = (Date.now() ^ Math.imul(n, 2654435761) ^ Math.floor(Math.random() * 1e9)) >>> 0;
     lastHard = n;
     HS = { n: n, set: HB.pickSet(n, seed), i: 0, res: [], xp: 0, wrong: 0, ghost: false };
     hardBegin();
   }
+  function touchDev() { try { return matchMedia("(pointer: coarse)").matches || (navigator.maxTouchPoints > 0 && window.innerWidth <= 600); } catch (e) { return false; } }
   function hardBegin() {
     var x = HS.set[HS.i];
-    HS.p = { st: x.type === "config" ? null : HB.start(x), buf: [], log: [], hint: 0, miss: 0, cnt: 0, good: 0, met: 0, left: x.time || 0, over: false };
+    if (x.type === "speed" && !x.time0) { x.time0 = x.time; x.time = HB.speedTime(x, touchDev()); }   /* 휴대폰에서는 시간을 넉넉히 (v70) */
+    if (HS.boss != null && HS.boss < LASTB && !HS.re) { S.bossQ = S.bossQ || {}; if (!S.bossQ[x.id]) { S.bossQ[x.id] = 1; save(); } }   /* 대마왕전에서 뺄 문제 (v71) */
+    HS.p = { st: x.type === "config" ? null : HB.start(x), buf: [], log: [], blocks: [], wait: [], hint: 0, miss: 0, cnt: 0, good: 0, met: 0, left: x.time || 0, over: false };
     if (x.type === "config") {
       HS.p.log.push({ o: (/^(crontab|visudo)/.test(x.file) ? x.file : "vi " + x.file), dim: 1 });
       if (x.pre && x.pre.length) HS.p.log.push({ o: x.pre.join("\n") });
@@ -1127,27 +1268,41 @@
   function hardCauses(x) { return x.goals.filter(function (g) { return !g.final; }).length; }
   function hardStopTimer() { if (HS && HS.tm) { clearInterval(HS.tm); HS.tm = null; } }
   function hardQuit() {
-    modal("하드 모드를 그만둘까요?", [h("p", { text: "이번 세트는 저장되지 않아요. 다시 시작하면 새 문제가 나와요." })],
-      [{ text: "계속 풀기", cls: "primary", fn: function () { var i = document.getElementById("hardIn"); if (i) i.focus(); } }, { text: "그만두기", cls: "ghost", fn: function () { var n = HS ? HS.n : ORDER[0]; hardStopTimer(); HS = null; lessonIntro(n); } }]);
+    var bs = HS && HS.boss != null;
+    modal(bs ? "보스전을 그만둘까요?" : "하드 모드를 그만둘까요?", [h("p", { text: bs ? "이번 도전은 저장되지 않아요. 다시 도전하면 새 문제가 나와요." : "이번 세트는 저장되지 않아요. 다시 시작하면 새 문제가 나와요." })],
+      [{ text: "계속 풀기", cls: "primary", fn: function () { var i = document.getElementById("hardIn"); if (i) i.focus(); } }, { text: "그만두기", cls: "ghost", fn: function () { var n = HS ? HS.n : ORDER[0]; hardStopTimer(); HS = null; try { Bgm.battle(null); } catch (e) {} if (bs) home(); else lessonIntro(n); } }]);
   }
   function fmtT(sec) { sec = Math.max(0, sec | 0); return Math.floor(sec / 60) + ":" + (sec % 60 < 10 ? "0" : "") + (sec % 60); }
+  /* 정답 대사가 뜬 동안 치던 글자가 다음 문제로 넘어가지 않게 (v76): 하드 문제에서 마지막으로 글자를 친 때를 기억.
+     글자를 치다가 누른 Enter 는 [다음] 단추도 누르지 않음 */
+  var lastKey = 0;
+  document.addEventListener("keydown", function (e) {
+    if (!HS) return;
+    var now = Date.now(), tg = e.target;
+    if (e.key === "Enter" && tg && tg.id === "runBtn" && (e.repeat || now - lastKey < 600)) { e.preventDefault(); e.stopPropagation(); lastKey = now; return; }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "Enter" ? tg && tg.id === "hardIn" : e.key === "Backspace" || e.key === "Unidentified" || String(e.key).length === 1)) lastKey = now;
+  }, true);
   function hardScreen() {
-    var x = HS.set[HS.i], P = HS.p, N = HS.set.length, s = screen("hard"), cfg = x.type === "config";
+    var boss = HS.boss != null, bossInfo = boss ? Boss.of(HS.boss, HS.re) : null, x = HS.set[HS.i], P = HS.p, s = boss ? bossScreen() : screen("hard"), cfg = x.type === "config";
+    /* 보스전은 맞힌 문제 수(= 깎은 보스 HP)로만 셈: 못 푼 문제 대신 다른 문제가 나와도 분모는 그대로 (v66) */
+    var N = boss ? bossInfo.rule.q : HS.set.length, at = boss ? HS.hits : HS.i;
     var timeEl = x.type === "speed" ? h("span", { class: "htime", id: "htime", "aria-label": "남은 시간", text: "⏱ " + fmtT(P.left) }) : null;
     s.append(h("div", { class: "qtop" }, [
       h("button", { class: "iconbtn", "aria-label": "하드 모드 그만두기", onclick: hardQuit, text: "✕" }),
-      h("div", { class: "bar hardbar", role: "progressbar", "aria-label": "문제 " + (HS.i + 1) + " / " + N, "aria-valuemin": "0", "aria-valuemax": String(N), "aria-valuenow": String(HS.i) }, [h("i", { style: "width:" + Math.round(HS.i / N * 100) + "%" })]),
-      h("span", { class: "hcount", text: (HS.i + 1) + " / " + N }), timeEl]));
+      h("div", { class: "bar hardbar", role: "progressbar", "aria-label": "문제 " + (at + 1) + " / " + N, "aria-valuemin": "0", "aria-valuemax": String(N), "aria-valuenow": String(at) }, [h("i", { style: "width:" + Math.round(at / N * 100) + "%" })]),
+      h("span", { class: "hcount", text: (at + 1) + " / " + N }), timeEl]));
+    var say = null, bq = null;
+    if (boss) { s.classList.add("battle"); s.append(arena(bossInfo)); bossBar(s, bossInfo, x); say = h("div", { class: "bsay", id: "bsay", role: "status", "aria-live": "polite" }); s.append(say); }
     s.append(h("div", { class: "htag t-" + x.type, text: x.tag }));
     s.append(h("h2", { class: "htitle", tabindex: "-1", text: x.title }));
     s.append(h("p", { class: "hsub", text: cfg ? x.file + " 에 들어갈 줄을 통째로 쓰세요" : x.type === "speed" ? x.time + "초 안에, 보기 없이 전부 쓰세요" : x.sub }));
     var cond = h("ul", { class: "card hcond" });
-    x.cond.forEach(function (c) { cond.append(h("li", { text: c })); });
+    x.cond.forEach(function (c) { cond.append(h("li", null, [c + " ", h("span", { class: "cdone" })])); });
     s.append(cond);
     /* 가짜 터미널 */
     var term = h("div", { class: "tty", "aria-label": cfg ? "설정 파일 편집기" : "연습 터미널" }), logEl = h("div", { class: "tlog", "aria-live": "polite" });
     term.append(logEl);
-    P.log.forEach(function (e) { logEl.append(logLine(e)); });
+    P.log.forEach(function (e) { e.el = logLine(e); logEl.append(e.el); });
     var row = h("div", { class: "tin" + (cfg ? " conf" : "") }), pr = h("span", { class: "tprompt" });
     var gl = h("div", { class: "ghost", "aria-hidden": "true" });
     var inp = h("input", { type: "text", class: "tinput", id: "hardIn", "aria-label": cfg ? "설정 줄 입력" : "명령 입력", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false", enterkeyhint: "send", inputmode: "text" });
@@ -1163,11 +1318,23 @@
     s.append(foot);
 
     function setPrompt() { pr.textContent = cfg ? "✎ ›" : SIM.prompt(P.st); row.classList.toggle("conf", cfg || !!P.st.ed); }
+    /* 조건 줄마다 맞는 순간 ✓, 한 줄에 항목이 여럿이면 1/2 처럼 (v72). 통과하면 모두 ✓ */
+    function lineNow() { return cfg ? null : HB.lines(x, HB.goalsMet(x, P.st)); }
+    function drawCond(all) {
+      var L = lineNow(); if (!L) return;
+      cond.querySelectorAll("li").forEach(function (li, i) {
+        var l = L[i], ok = all || (l.all > 0 && l.n === l.all), t = ok ? "✓" : l.n ? l.n + "/" + l.all : "", e = li.lastChild;
+        li.classList.toggle("ok", ok); if (e.textContent !== t) { e.textContent = t; e.setAttribute("aria-label", ok ? "완료" : t ? l.all + "가지 중 " + l.n + "가지 완료" : ""); }
+      });
+    }
     function drawMeta() {
+      drawCond(P.won);
+      var fix = !cfg && !P.won && HB.hurt(P.st).length ? " · fstab 복구 남음" : "";
       var m = document.getElementById("hmeta"); if (!m) return;
-      m.textContent = x.type === "scenario" ? "입력한 명령 " + P.cnt + " · 조건 " + P.met + "/" + hardCauses(x)
-        : x.type === "trouble" ? "찾은 원인 " + P.met + "/" + hardCauses(x)
-        : x.type === "speed" ? "남은 줄 " + (hardCauses(x) - P.met)
+      var L = lineNow(), LN = L && L.filter(function (l) { return l.all; });
+      m.textContent = x.type === "scenario" ? "입력한 명령 " + P.cnt + " · 조건 " + (P.won ? LN.length : LN.filter(function (l) { return l.n === l.all; }).length) + "/" + LN.length + fix
+        : x.type === "trouble" ? "찾은 원인 " + P.met + "/" + hardCauses(x) + (P.won ? " · 해결!" : fix ? fix : P.met === hardCauses(x) && !P.over ? " · 마무리 남음" : "")
+        : x.type === "speed" ? "남은 줄 " + (hardCauses(x) - P.met) + fix
         : "쓴 줄 " + P.buf.length + " / " + x.expect.length;
     }
     function drawHints() {
@@ -1189,8 +1356,28 @@
     }
     inp.addEventListener("input", drawGhost);
     inp.addEventListener("scroll", function () { gl.scrollLeft = inp.scrollLeft; });
+    /* 새 문제가 뜨고 0.5초, 그리고 앞에서부터 이어 치던 손이 0.4초 멈출 때까지는 입력을 버림 (v76) */
+    var born = Date.now(), gate = true, gt = setInterval(function () {
+      var n = Date.now(); if (document.contains(s) && (n - born < 500 || n - lastKey < 400)) return;
+      clearInterval(gt); gate = false; inp.value = ""; inp.placeholder = ""; drawGhost();
+    }, 50);
+    function toss() { lastKey = Date.now(); inp.value = ""; inp.placeholder = "문제를 먼저 읽어 보세요"; drawGhost(); }
+    inp.addEventListener("beforeinput", function (e) { if (gate) { if (e.cancelable) e.preventDefault(); toss(); } });
+    inp.addEventListener("input", function () { if (gate) toss(); });
+    inp.addEventListener("keydown", function (e) { if (gate && e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); toss(); } });
     inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); run(); } });
-    function push(e) { P.log.push(e); logEl.append(logLine(e)); logEl.scrollTop = logEl.scrollHeight; }
+    function push(e) { P.log.push(e); e.el = logLine(e); logEl.append(e.el); logEl.scrollTop = logEl.scrollHeight; return e; }
+    function redo(e) { var n = logLine(e); if (e.el && e.el.parentNode) e.el.replaceWith(n); e.el = n; }
+    function drop(e) { P.log.splice(P.log.indexOf(e), 1); if (e.el) e.el.remove(); }
+    /* 원인이 풀리면, 앞에서 '반영됨'이던 명령 중 정말 도운 것에도 ✓ (v73). 안내 글은 조건을 실제로 맞춘 이번 명령 아래에만 (v74) */
+    function credit(now) {
+      var n0 = P.wait.length;
+      P.wait = P.wait.filter(function (w) {
+        if (w.k === P.blocks.length - 1 || !HB.helped(x, P.blocks, w.k, now)) return true;
+        w.line.ok = 1; redo(w.line); drop(w.memo); return false;
+      });
+      if (P.wait.length < n0) push({ o: "✓ 이제 적용됐어요", dim: 1, good: 1 });
+    }
 
     function run() {
       if (P.over) return;
@@ -1198,45 +1385,71 @@
       inp.value = "";
       if (cfg) {
         if (/^:(wq|x)!?$|^ZZ$/.test(v.trim())) return saveCfg();
-        if (/^:q!$/.test(v.trim())) { P.buf = []; push({ o: "(쓴 줄을 모두 버렸어요)", dim: 1 }); drawMeta(); drawGhost(); return; }
-        P.buf.push(v); push({ p: "✎", c: v }); drawMeta(); drawGhost(); return;
+        if (/^:q!$/.test(v.trim())) { P.buf = []; P.log.forEach(function (e) { e.buf = 0; }); push({ o: "(쓴 줄을 모두 버렸어요)", dim: 1 }); drawMeta(); drawGhost(); return; }
+        P.log.filter(function (e) { return e.none; }).forEach(drop);   /* 줄을 쓰면 '아직 쓴 줄이 없어요'는 지움 (v73) */
+        /* 키가 같은 줄(server, 마운트 지점 등)을 다시 쓰면 앞의 줄을 바꿈 (v74) */
+        var key = SIM.lineKey(x.file, v, P.st), at = key ? P.buf.findIndex(function (b) { return SIM.lineKey(x.file, b, P.st) === key; }) : -1;
+        if (at >= 0) { var le = P.log.filter(function (e) { return e.buf; })[at]; P.buf[at] = v; le.c = v; redo(le); }   /* 원래 자리에서 (v75) */
+        else { P.buf.push(v); push({ p: "✎", c: v, buf: 1 }); }
+        drawMeta(); drawGhost(); return;
       }
       attend();
-      var p0 = SIM.prompt(P.st), ed = !!P.st.ed, r = HB.exec(x, P.st, v);
-      if (!ed) P.cnt++;
-      var met = hardMet(x, P.st), up = met > P.met, readonly = HREAD.test(v.trim()) || (x.diag || []).indexOf(v.trim()) >= 0;
-      var bad = r.err && !readonly;
+      var p0 = SIM.prompt(P.st), ed = !!P.st.ed, g0 = HB.goalsMet(x, P.st), hurt0 = HB.hurt(P.st).length, sig0 = HB.sig(P.st), r = HB.exec(x, P.st, v), g1 = HB.goalsMet(x, P.st);
+      if (!ed) { P.cnt++; P.blocks.push([]); }
+      P.blocks[P.blocks.length - 1].push(v);
+      var met = hardMet(x, P.st), up = g1.some(function (g, i) { return g && !g0[i]; }), readonly = HREAD.test(v.trim()) || (x.diag || []).indexOf(v.trim()) >= 0;
+      var bad = r.err && !r.soft && !readonly;   /* soft: 연습 터미널이 못 하는 문법은 안내만 (v70) */
       if (!r.err && !ed) P.good++;
-      push({ p: p0, c: v, ok: up ? 1 : 0, bad: bad ? 1 : 0 });
-      if (r.out) push({ o: r.out, err: r.err ? 1 : 0 });
-      if (bad) { P.miss++; Sfx.play("bad"); }
+      var hurt = r.warn && HB.hurt(P.st).length;   /* 다른 fstab 줄을 망가뜨린 명령에는 ✓ 를 안 붙임 (v73) */
+      var healed = hurt0 && !P.st.ed && HB.hurt(P.st).length < hurt0;   /* 망가진 fstab 줄을 되돌린 명령에도 ✓ (v74) */
+      var line = push({ p: p0, c: v, ok: healed || up && !hurt ? 1 : 0, bad: bad ? 1 : 0 });
+      if (r.out) push({ o: r.out, err: bad ? 1 : 0, dim: r.soft ? 1 : 0 });
+      /* 조건이 그대로인 입력에도 반응을 보여 줌: 상태가 바뀌었는지로만 정함 (HB.note, v72) */
+      var memo = HB.note(x, P.st, v, r, g0, g1, HB.sig(P.st) !== sig0);
+      if (healed) push({ o: HB.hurt(P.st).length ? "✓ fstab 줄을 되돌렸어요 · 아직 남은 줄이 있어요" : "✓ fstab 줄을 되돌렸어요", dim: 1, good: 1 });
+      else if (memo) { memo = push({ o: memo, dim: 1 }); if (/^(반영됨|유닛 파일을)/.test(memo.o)) P.wait.push({ k: P.blocks.length - 1, line: line, memo: memo }); }
+      if (up) credit(g1.map(function (g, i) { return g && !g0[i] ? i : -1; }).filter(function (i) { return i >= 0; }));
+      if (r.warn) push({ o: r.warn, warn: 1 });
       P.met = met;
-      setPrompt(); drawMeta(); drawGhost();
+      setPrompt(); drawMeta(); drawGhost();   /* 하트를 다 잃게 한 명령도 셈 (v73) */
+      if (bad) { P.miss++; Sfx.play("bad"); P.last = { c: p0 + " " + v, o: String(r.out || "").split("\n").slice(0, 2).join("\n") }; if (bossHit()) return; }
       if (HB.solved(x, P.st)) return pass();
       if (up) Sfx.play("ok");
-      inp.focus();
+      inp.focus(); follow();
     }
     function saveCfg() {
-      if (!P.buf.length) { push({ o: "(아직 쓴 줄이 없어요)", dim: 1 }); return; }
+      if (!P.buf.length) { if (!P.log.some(function (e) { return e.none; })) push({ o: "(아직 쓴 줄이 없어요)", dim: 1, none: 1 }); return; }
       attend();
       var j = HB.judgeConfig(x, P.buf);
       push({ p: "✎", c: ":wq" });
       if (j.ok) return pass();
       P.miss++; Sfx.play("bad");
+      P.last = { c: P.buf.join("\n"), o: j.rows.filter(function (w) { return !w.ok; }).map(function (w) { return w.got ? (P.buf.length > 1 ? P.buf.findIndex(function (b) { return b.trim() === w.got; }) + 1 + "번째 줄 · " : "") + rowWhy(w).why : "빠진 줄이 있어요"; }).concat(j.extra.map(function (l) { return "필요 없는 줄: " + l; })).join("\n") };
+      if (bossHit()) return;
       j.rows.forEach(function (rw) { if (!rw.ok) push({ cfg: rw }); });
       j.extra.forEach(function (l) { push({ o: "✗ 필요 없는 줄: " + l, err: 1 }); });
       push({ o: "빨간 칸을 고쳐서 처음부터 다시 쓰세요.", dim: 1 });
-      P.buf = []; drawMeta(); drawGhost(); inp.focus();
+      P.buf = []; P.log.forEach(function (e) { e.buf = 0; }); drawMeta(); drawGhost(); inp.focus(); follow();
+    }
+    /* 결과가 나올 때마다 터미널 맨 아래와 입력 줄이 아래 버튼(또는 키보드)에 가리지 않게 (v71) */
+    function follow() {
+      function go() {
+        if (!HS || HS.p !== P || P.over) return;
+        logEl.scrollTop = logEl.scrollHeight;
+        var vv = window.visualViewport, bot = Math.min(foot.getBoundingClientRect().top, vv ? vv.offsetTop + vv.height : window.innerHeight), over = term.getBoundingClientRect().bottom + 8 - bot;
+        if (over > 0) window.scrollBy(0, over);
+      }
+      go(); setTimeout(go, 80);
     }
     function award() {
       var base = HTYPE_XP[x.type], k = P.hint;
       var xp = k >= 4 ? 3 : k >= 3 ? Math.min(10, Math.round(base * 0.4)) : Math.round(base * (1 - 0.2 * k));
       if (P.miss) xp = Math.round(xp * 0.75);
-      var bonus = x.type === "speed" ? Math.round(P.left / 3) : 0;
+      var bonus = x.type === "speed" ? Math.round(P.left * (x.time0 || x.time) / x.time / 3) : 0;   /* 늘어난 시간만큼 보너스가 커지지 않게 */
       return { xp: xp, bonus: bonus };
     }
     function pass() {
-      P.over = true; hardStopTimer();
+      P.over = P.won = true; hardStopTimer(); drawMeta();
       var a = award();
       if (P.hint >= 4) HS.ghost = true;
       HS.wrong += P.miss; HS.xp += a.xp + a.bonus;
@@ -1244,7 +1457,26 @@
       Sfx.play("ok");
       endBox(true, "통과! +" + (a.xp + a.bonus) + " XP" + (a.bonus ? " (남은 시간 보너스 +" + a.bonus + ")" : ""));
     }
-    function fail(why) {
+    /* 보스전 (v53): 틀린 입력·포기·시간 초과마다 하트 하나. 다 잃으면 바로 끝 */
+    function drawHearts() {
+      if (!boss) return;
+      s.querySelectorAll(".hhearts").forEach(function (e) {   /* 무대와 위쪽 띠 둘 다 */
+        e.textContent = ""; for (var k = 0; k < bossInfo.rule.hearts; k++) e.append(h("i", { class: k < HS.hearts ? "on" : "", text: k < HS.hearts ? "❤️" : "🤍" }));
+        e.setAttribute("aria-label", "남은 하트 " + HS.hearts + "개"); e.classList.toggle("low", HS.hearts <= 1);
+      });
+    }
+    /* 틀린 입력마다: 보스의 반격 (화면 흔들림) + 하트 하나. 다 잃으면 바로 끝 */
+    function bossHit() {
+      if (!boss) return false;
+      lose(P.last);
+      HS.hearts = Math.max(0, HS.hearts - 1); drawHearts(); fxArena("hurt");
+      if (HS.hearts > 0) { sayNow(Boss.say("hurt", bossInfo)); return false; }
+      fail("하트를 모두 잃었어요", true); return true;
+    }
+    /* 하트를 잃게 한 입력을 모아 결과 화면에서 보여 줌 (v75) */
+    function lose(o) { HS.lost = HS.lost || []; HS.lost.push({ i: HS.i, title: x.title, model: x.model, c: o.c, o: o.o }); }
+    function fail(why, noHeart) {
+      if (boss && !noHeart) { lose({ c: "", o: why.split(".")[0] }); HS.hearts = Math.max(0, HS.hearts - 1); drawHearts(); fxArena("hurt"); }
       P.over = true; hardStopTimer();
       HS.wrong += P.miss + 1; if (P.hint >= 4) HS.ghost = true;
       HS.res.push({ id: x.id, title: x.title, type: x.type, tag: x.tag, ok: false, miss: P.miss + 1, hint: P.hint, xp: 0, bonus: 0, model: x.model });
@@ -1254,53 +1486,332 @@
     HS.fail = fail;
     function endBox(ok, msg) {
       inp.disabled = true; gw.classList.remove("on");
+      if (boss) return bossTurnEnd(ok);
       var box = h("div", { class: "card hend " + (ok ? "ok" : "bad"), role: "status" }, [h("h3", { text: ok ? "✓ " + msg : "✗ " + msg })]);
       if (!ok) box.append(h("p", { class: "sub", text: "모범 답안 (같은 뜻이면 다른 순서·옵션도 정답이에요)" }), h("pre", { class: "hmodel" }, [x.model.join("\n")]));
       hintBox.before(box);
       foot.textContent = "";
-      var last = HS.i >= HS.set.length - 1;
-      foot.append(h("button", { class: "btn primary", "data-primary": "1", id: "runBtn", text: last ? "결과 보기 ›" : "다음 문제 ›", onclick: function () { if (last) hardFinish(); else { HS.i++; hardBegin(); } } }));
+      var last = HS.i >= HS.set.length - 1 || (boss && HS.hearts <= 0);
+      foot.append(h("button", { class: "btn primary", "data-primary": "1", id: "runBtn", text: last ? "결과 보기 ›" : "다음 문제 ›", onclick: function () { if (last) { if (boss) bossFinish(); else hardFinish(); } else { HS.i++; hardBegin(); } } }));
       foot.querySelector("button").focus();
       box.scrollIntoView({ block: "center" });
     }
     function renderFoot() {
       foot.textContent = "";
       var k = P.hint;
-      var hb = h("button", { class: "btn ghost small hintbtn", "aria-label": "힌트 보기 (" + k + "/4 사용). XP 가 줄고, 4단계(따라 쓰기)를 쓰면 오답 노트에 남아요", disabled: k >= 4 ? true : null, onclick: function () {
+      var hb = boss ? h("button", { class: "btn ghost small hintbtn", "aria-label": HS.hints > 0 ? "힌트 보기. 이 보스전에서 " + HS.hints + "번 남았어요" : "이 보스전에서는 힌트를 쓸 수 없어요", disabled: HS.hints <= 0 || k >= 4 ? true : null, onclick: function () {
+        if (HS.hints <= 0) return; HS.hints--; P.hint = Math.min(4, P.hint + 1); drawHints(); drawGhost(); renderFoot(); inp.focus();
+      } }, ["💡 " + HS.hints]) : h("button", { class: "btn ghost small hintbtn", "aria-label": "힌트 보기 (" + k + "/4 사용). XP 가 줄고, 4단계(따라 쓰기)를 쓰면 오답 노트에 남아요", disabled: k >= 4 ? true : null, onclick: function () {
         P.hint = Math.min(4, P.hint + 1); drawHints(); drawGhost(); renderFoot(); inp.focus();
       } }, ["💡 " + k + "/4"]);
       var give = h("button", { class: "btn ghost small", "aria-label": "포기하고 모범 답안 보기 (오답 노트에 남아요)", text: "답 보기", onclick: function () { fail("포기했어요. 오답 노트에 남겨요"); } });
       var row2 = [hb, give];
-      if (cfg) row2.push(h("button", { class: "btn ghost small", "aria-label": "마지막에 쓴 줄 지우기", text: "줄 지우기", onclick: function () { if (P.buf.length) { P.buf.pop(); P.log.pop(); logEl.lastChild && logEl.removeChild(logEl.lastChild); drawMeta(); drawGhost(); } inp.focus(); } }));
-      foot.append(h("div", { class: "row" }, row2), h("button", { class: "btn primary", id: "runBtn", text: cfg ? "저장 :wq" : "실행 ⏎", onclick: function () { if (cfg) { if (inp.value.trim()) run(); saveCfg(); } else run(); inp.focus(); } }));
+      if (cfg) row2.push(h("button", { class: "btn ghost small", "aria-label": "마지막에 쓴 줄 지우기", text: "줄 지우기", onclick: function () { if (P.buf.length) { P.buf.pop(); drop(P.log.filter(function (e) { return e.buf; }).pop()); drawMeta(); drawGhost(); } inp.focus(); } }));
+      foot.append(h("div", { class: "row" }, row2), h("button", { class: "btn primary", id: "runBtn", text: cfg ? "저장 :wq" : "실행 ⏎", onclick: function () {
+        if (cfg) { var wq = /^(:(wq|x)!?|ZZ)$/.test(inp.value.trim()); if (inp.value.trim()) run(); if (!wq && !P.over) saveCfg(); } else run();   /* 칸에 :wq 를 쓰고 눌러도 한 번만 저장 (v76) */
+        if (!P.over) inp.focus();
+      } }));
+      /* 누르는 동안 입력칸이 포커스를 잃지 않게: 휴대폰 자판이 내려가며 단추가 움직여서 첫 누름이 빗나가지 않게 (v76) */
+      foot.querySelectorAll("button").forEach(function (b) { b.addEventListener("mousedown", function (e) { e.preventDefault(); }); });
     }
-    setPrompt(); drawMeta(); drawHints(); renderFoot(); drawGhost();
+    /* ───── 대결 화면 (v54): 문제 1개 = 1턴. 대화 상자는 한 글자씩, 저절로 넘어감 (누르면 바로) ───── */
+    function foeSay(k) { return { t: bossInfo.name + ": \"" + bossInfo[k] + "\"", vo: bossInfo.vr + "-" + k, say: [[bossInfo.role, bossInfo[k]]] }; }   /* 보스의 말 + 목소리 */
+    function bossTurnEnd(ok) {
+      var lead = chName(chNow()), lines;
+      if (ok) {
+        HS.hits = (HS.hits || 0) + 1; drawHp(); fxArena("hit");
+        lines = [Boss.say("hit", bossInfo, lead, HS.hits - 1)];
+        if (HS.hits >= bossInfo.rule.q) {   /* 이긴 순간의 마지막 대사는 누를 때까지 기다림 (대마왕은 유언도, v71) */
+          var fw = foeSay("win"); fw.wait = bossInfo.last; fxArena("down");
+          lines.push(fw, { t: Boss.say("win", bossInfo), vo: bossInfo.vd, say: [["N", Boss.say("win", bossInfo)]], wait: true });
+        }
+      } else if (HS.hearts <= 0) { fxArena("lose"); lines = [foeSay("lose")]; }   /* 모범 답안과 "하트를 모두 잃었다"는 결과 화면에서 (v70) */
+      else {
+        lines = [Boss.say("hurt", bossInfo)];
+        var box = h("div", { class: "card hend bad", role: "status" }, [h("h3", { text: "✗ 모범 답안 (같은 뜻이면 다른 순서·옵션도 정답이에요)" }), h("pre", { class: "hmodel" }, [x.model.join("\n")])]);
+        hintBox.before(box);
+        Boss.requeue(HB, HS.set, x, Boss.lessons(UNITS, HS.boss, function (n) { return HB.forLesson(n).length; }), (Date.now() ^ (HS.set.length * 7919)) >>> 0, S.bossQ);   /* 보스 HP 는 정답으로만 줄어요 */
+      }
+      var end = HS.hearts <= 0 || HS.hits >= bossInfo.rule.q;
+      if (end) { try { HS.jingle = Bgm.jingle(HS.hearts > 0 ? "win" : "lose"); } catch (e) {} }   /* 승리 팡파르·패배 하강음 */
+      talk(lines, function () { if (end) bossFinish(); else { HS.i++; hardBegin(); } }, false, box);
+    }
+    function drawHp() {
+      var q = bossInfo.rule.q, left = q - (HS.hits || 0);
+      s.querySelectorAll(".bhp").forEach(function (e) {
+        e.textContent = ""; for (var k = 0; k < q; k++) e.append(h("i", { class: k < left ? "" : "off" }));
+        e.setAttribute("aria-label", "보스 HP " + left + " / " + q);
+      });
+    }
+    function fxArena(k) {
+      var a = s.querySelector(".arena"); if (!a) return;
+      a.classList.remove("fx-hit", "fx-hurt", "enter"); void a.offsetWidth;
+      a.classList.add("fx-" + k);
+      /* 파편·물보라·별: 동작 줄이기면 만들지 않음 (색 깜빡임만) */
+      if (noMotion()) return;
+      var king = a.classList.contains("king");
+      if (k === "hit") bits(a, "drop", 7, king ? [70, 40] : [76, 34], 260);
+      if (k === "down") { bits(a, king ? "drop" : "star", king ? 12 : 9, king ? [70, 70] : [76, 34], king ? 300 : 500); }
+    }
+    /* 작은 조각들을 한 점(%)에서 사방으로 튀게. 끝나면 지움 */
+    function bits(a, kind, n, at, delay) {
+      setTimeout(function () {
+        var box = h("div", { class: "bits", "aria-hidden": "true", style: "left:" + at[0] + "%;top:" + at[1] + "%" });
+        for (var i = 0; i < n; i++) {
+          var ang = (i / n) * Math.PI * 2 + Math.random() * 0.6, r = 34 + Math.random() * 36;
+          box.append(h("i", { class: "bit " + kind, text: kind === "star" ? "✦" : "", style: "--dx:" + Math.round(Math.cos(ang) * r) + "px;--dy:" + Math.round(Math.sin(ang) * r - (kind === "drop" ? 16 : 0)) + "px;animation-delay:" + (i % 3) * 40 + "ms" }));
+        }
+        a.append(box); setTimeout(function () { box.remove(); }, 1200);
+      }, delay);
+    }
+    var typing = null;
+    function typeIn(t, done) {
+      clearInterval(typing); say.textContent = ""; say._finish = null;
+      var tx = h("span", { class: "bt" }), arrow = h("b", { class: "bnext", "aria-hidden": "true", text: "▼" });
+      say.append(tx, arrow);
+      if (noMotion()) { tx.textContent = t; if (done) done(); return; }
+      var n = 0; say.classList.add("typing");
+      typing = setInterval(function () { n += 1; tx.textContent = t.slice(0, n); if (n >= t.length) { clearInterval(typing); typing = null; say.classList.remove("typing"); if (done) done(); } }, 28);
+      say._finish = function () { if (!typing) return false; clearInterval(typing); typing = null; tx.textContent = t; say.classList.remove("typing"); if (done) done(); return true; };
+    }
+    function sayNow(t) { if (say) typeIn(t); }
+    /* lines 를 차례로. intro 면 문제 화면을 숨기고 (등장 연출), 아니면 입력만 잠금.
+       v70: 글자가 다 나오고 1.5초 뒤(목소리가 있으면 말이 끝난 뒤) 저절로 다음. 누르면 바로. hold(모범 답안 상자)가 있으면 읽을 수 있게 마지막 줄에서 한 번 누르기를 기다림 */
+    function talk(lines, then, intro, hold) {
+      /* 저절로 넘어가는 대사는 단추에 막대가 차오름, 누르기를 기다리는 대사는 막대 없음 (v72) */
+      function waits() { return lines[i].wait || (hold && i >= lines.length - 1); }
+      var i = 0, quiet = 0, idle = 0, talked = false, auto = setInterval(function () {
+        if (!HS || HS.p !== P || !document.contains(s)) return clearInterval(auto);
+        if (document.hidden || document.querySelector(".modal-bg, .boxov")) return;
+        if (typing) { quiet = idle = 0; return; }
+        quiet += 100;
+        if (waits()) return;
+        if (window.Voice && Voice.state().now && quiet < 9000) { talked = true; return; }   /* 말이 끝난 뒤부터 막대가 참 */
+        if (!idle) { idle = quiet; }
+        var need = talked ? 800 : 1500, p = Math.min(1, (quiet - idle + 100) / need);
+        nb.style.setProperty("--p", p); if (p >= 1) step();
+      }, 100);
+      s.classList.add("talking"); if (intro) s.classList.add("intro");
+      foot.textContent = "";
+      var nb = h("button", { class: "btn primary", "data-primary": "1", id: "runBtn", text: hold ? "다음 문제 ›" : "▼ 다음", "aria-label": hold ? null : "다음 대사" });
+      foot.append(nb);
+      function step() {
+        if (say._finish && say._finish()) { if (!hold) return; }
+        i++; quiet = idle = 0; talked = false;
+        if (window.Voice) Voice.stop();
+        if (i < lines.length) return line(lines[i]);
+        clearInterval(auto); s.classList.remove("talking", "intro"); say.onclick = null;
+        then();
+      }
+      function line(x) { nb.style.setProperty("--p", 0); nb.classList.toggle("autonext", !waits()); if (!hold) nb.textContent = x.wait && i === lines.length - 1 ? "결과 보기 ›" : "▼ 다음"; if (x.vo) speak(x.vo, x.say); typeIn(x.t || x); }
+      nb.onclick = step; say.onclick = step;
+      /* 명령을 치던 Enter 가 대사를 바로 넘기지 않게, 처음 0.8초와 누르고 있는 Enter 는 무시 (v75) */
+      var born = Date.now(); nb.addEventListener("keydown", function (e) { if (e.repeat || Date.now() - born < 800) e.preventDefault(); });
+      line(lines[0]);
+      nb.focus({ preventScroll: true });
+      if (hold) hold.scrollIntoView({ block: "center" }); else window.scrollTo(0, 0);   /* 대결 연출이 보이게 */
+    }
+    setPrompt(); drawMeta(); drawHints(); renderFoot(); drawGhost(); drawHearts();
+    if (boss) {
+      drawHp();
+      if (!HS.met) {   /* 첫 문제 전: 보스 등장 */
+        HS.met = true;
+        var lc = chNow(), il = [{ t: bossInfo.come, vo: bossInfo.vo + "-come", say: [["N", bossInfo.come]] },   /* 보스의 말(line)은 소개 화면에서 이미 했음 */
+          { t: chName(lc) + ": \"" + bossInfo.go + "\"", vo: bossInfo.vgo + lc, say: [[{ hero: "P", crush: "M", friend: "K" }[lc], bossInfo.go]] }];
+        var ar = s.querySelector(".arena"); ar.classList.add("enter");
+        if (bossInfo.last && !noMotion()) bits(ar, "drop", 14, [70, 92], 500);   /* 대마왕: 바다에서 솟아오르며 물보라 */
+        talk(il, hardScreen, true);   /* 다 보면 같은 문제로 다시 그림 (스피드 문제 시간은 그때부터) */
+        return;
+      }
+      typeIn((x.king ? "마지막 문제! " : "문제 " + (at + 1) + " / " + N + " · ") + x.title);
+    }
     logEl.scrollTop = logEl.scrollHeight;
     if (x.type === "speed") {
       hardStopTimer();
-      var tid = HS.tm = setInterval(function () {
+      var go = false, tid = HS.tm = setInterval(function () {
         var t = document.getElementById("htime");
         if (!HS || HS.p !== P || !t || P.over) { clearInterval(tid); if (HS && HS.tm === tid) HS.tm = null; return; }
-        P.left--; t.textContent = "⏱ " + fmtT(P.left); t.classList.toggle("warn", P.left <= 10);
+        if (document.querySelector(".modal-bg")) return;   /* 그만둘지 묻는 동안은 멈춤 */
+        if (!go) { if (!typing) go = true; return; }   /* 문제 제목 대사까지 다 나온 뒤부터 셈 (v71) */
+        P.left--; s.querySelectorAll(".htime").forEach(function (t) { t.textContent = "⏱ " + fmtT(P.left); t.classList.toggle("warn", P.left <= 10); });
         if (P.left <= 0) fail("시간이 다 됐어요. 오답 노트에 남겨요");
       }, 1000);
     }
-    inp.focus();
+    inp.focus({ preventScroll: true });
+    follow(); setTimeout(follow, 400);   /* 문제가 시작되면 입력칸이 아래 단추에 가리지 않게 (v75) */
+  }
+  /* 틀린 설정 줄: 친 그대로의 글자에 칠할 곳과 이유 한 줄 (터미널과 패배 화면이 같이 씀, v76) */
+  function rowWhy(r) {
+    var more = (r.toks || []).length - r.fields.length, mk = HB.marks(r), words = mk.filter(function (m) { return m.bad; }).map(function (m) { return m.t.trim(); });
+    return { marks: mk, why: [more < 0 ? "칸이 " + -more + "개 모자라요" : more > 0 ? "필요 없는 칸이 있어요" : "", words.length ? "틀린 곳: " + words.join(" , ") : ""].filter(Boolean).join(" · ") };
   }
   function logLine(x) {
     if (x.cfg) {
       var r = x.cfg, d = h("div", { class: "tline bad tcfg" }, [h("span", { class: "tprompt", text: "✎" }), " "]);
       if (!r.got) { d.append("(빠진 줄)"); return h("div", null, [d, h("div", { class: "twhy", text: "↳ 이런 줄이 하나 더 있어야 해요" })]); }
-      (r.toks || []).forEach(function (t, i) { d.append(h("span", { class: r.fields[i] === false ? "fbad" : "fok", text: t }), " "); });
-      var nb = r.fields.map(function (f, i) { return f ? 0 : i + 1; }).filter(Boolean);
-      var why = nb.length ? nb.join(", ") + "번째 칸이 달라요" : "칸이 너무 많아요";
-      if (r.toks && r.toks.length < r.fields.length) why = "칸이 모자라요 · " + why;
-      return h("div", null, [d, h("div", { class: "twhy", text: "↳ " + why })]);
+      /* 틀린 칸에서 틀린 낱말만 진하게 (v74) */
+      var rwy = rowWhy(r);
+      rwy.marks.forEach(function (m) { d.append(m.bad ? h("b", { class: "fbad", text: m.t }) : h("span", { class: "fok", text: m.t })); });
+      return h("div", null, [d, h("div", { class: "twhy", text: "↳ " + rwy.why })]);
     }
-    if (x.o != null) return h("pre", { class: "tout" + (x.dim ? " dim" : "") + (x.err ? " terr" : ""), text: x.o });
+    if (x.o != null) return h("pre", { class: "tout" + (x.dim ? " dim" : "") + (x.good ? " tgood" : "") + (x.warn ? " twarn" : "") + (/^\s*(NAME|Filesystem|TARGET|VG|PV|LV) /.test(x.o) ? " tbl" : "") + (x.err ? " terr" : ""), text: x.o });
     var d2 = h("div", { class: "tline" + (x.ok ? " ok" : x.bad ? " bad" : "") }, [h("span", { class: "tprompt", text: x.p }), " " + x.c,
       x.ok ? h("span", { class: "tmark", "aria-label": "조건 하나 해결", text: " ✓" }) : x.bad ? h("span", { class: "tmark", "aria-label": "오류", text: " ✗" }) : null]);
     return d2;
+  }
+  /* ───── 하드 보스 (v53) ───── */
+  function eul(w) { var c = w.charCodeAt(w.length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? "을" : "를"; }
+  function playHardStory(end, then) { voiceSync(); Story.play(Story.hardScenes(end ? Story.HARD_END : Story.HARD_IN, chNow()), then || home, end ? "하드 완주" : "하드 이야기"); }
+  /* 대마왕을 이긴 뒤에만: 하드 엔딩 다시 보기 (v71) */
+  function hardEndBtn(back, cls) { return Boss.won(S, LASTB) ? h("button", { class: cls || "btn ghost", text: "🌅 하드 엔딩 다시 보기", onclick: function () { playHardStory(true, back); } }) : null; }
+  /* 하드 맵의 보스: 그림이 있으면 노드 줄 반대편에 (장식 자리), 없으면 🏆 관문 노드로 줄 끝에. 아래에 난이도 별 */
+  function bossEl(ui, ls, side) {
+    var b = Boss.of(ui), x = Boss.state(S, ui, ls), a = Assets.A[b.art], pic = a && a.src;
+    var say = { beaten: "물리침. 다시 도전할 수 있어요", ready: "도전 가능", shadow: x.open ? "하드 문제 " + x.left + "개를 더 깨면 도전할 수 있어요" : "유닛 " + ui + " 보스를 물리치면 열려요" }[x.st];
+    var stars = h("span", { class: "bstars" + (x.open || x.st === "beaten" ? "" : " off"), "aria-hidden": "true" }, ["★".repeat(b.star), x.st === "beaten" ? h("em", { text: " ✓" }) : null]);
+    var kids = [pic ? h("img", { src: pic, alt: "", draggable: "false" }) : h("span", { class: "dot", "aria-hidden": "true" }, [h("i", { text: x.st === "beaten" ? "✓" : "🏆" })]),
+      x.st === "ready" ? h("span", { class: "bbub", "aria-hidden": "true", text: "도전!" }) : null,
+      x.st === "beaten" ? h("span", { class: "hpill", "aria-hidden": "true", text: "물리침" }) : null,
+      stars, pic ? null : h("span", { class: "lab", text: "관문 · " + b.name })];
+    return h("button", { class: "boss " + x.st + (pic ? " pic " + (side < 0 ? "r" : "l") : " gate node") + (b.last ? " last" : ""), style: "--bz:" + (0.9 + ui * 0.05).toFixed(2), "data-boss": b.kind,
+      "aria-label": "유닛 " + (ui + 1) + " 보스 " + b.name + ", 난이도 별 " + b.star + "개, " + say,
+      onclick: function () { if (x.st === "shadow") toast(say); else bossIntro(ui); } }, kids);
+  }
+  /* 보스 소개·대결·결과 화면: 하드 지도와 같은 어두운 용암 색, 상자 창은 미룸 (v66) */
+  function bossScreen() { var s = screen("hard bossscr"); document.documentElement.setAttribute("data-hard", ""); return s; }
+  /* 입력할 때 무대가 위로 밀려나면 대신 보이는 얇은 띠: 보스 얼굴·HP·하트·시간 (v70). 키보드가 올라와도 보이는 영역(visualViewport) 맨 위에 붙임 */
+  function bossBar(s, b, x) {
+    var a = Assets.A[b.art], vv = window.visualViewport;
+    var bar = h("div", { class: "bbar", "aria-hidden": "true" }, [h("span", { class: "bface" }, [a && a.src ? h("img", { src: a.src, alt: "" }) : b.emo || "🏆"]),
+      h("div", { class: "bmid" }, [h("b", { text: b.name }), h("div", { class: "bhp" })]), x.type === "speed" ? h("span", { class: "htime", text: "⏱ " + fmtT(HS.p.left) }) : null, h("span", { class: "bme" }, [h("span", { class: "bmf" }, [Mascot.el("idle", 52, "", { who: chNow() === "hero" ? "full" : chNow() + ".full" })]), h("span", { class: "hhearts" })])]);
+    s.append(bar);
+    function place() {
+      if (!document.contains(s)) { if (n++) off(); return; }
+      var ar = s.querySelector(".arena"), top = vv ? vv.offsetTop : 0, r = ar && ar.getBoundingClientRect();
+      bar.classList.toggle("on", !!r && r.top < top - 36 && !s.classList.contains("intro"));
+      bar.style.top = top + "px";
+    }
+    var n = 0, T = [[window, "scroll"], [window, "resize"]].concat(vv ? [[vv, "scroll"], [vv, "resize"]] : []);
+    function off() { T.forEach(function (t) { t[0].removeEventListener(t[1], place); }); }
+    T.forEach(function (t) { t[0].addEventListener(t[1], place, { passive: true }); });
+    place();
+  }
+  var LASTB = Boss.UNIT.length - 1;
+  var HSTORY = 70;   /* 하드 이야기 판 번호: 옛 이야기만 본 사람에게 새 이야기를 한 번 보여 줌 */
+  function bossIntro(ui) {
+    dropBoxes();
+    if (S.seenHard !== HSTORY) { S.seenHard = HSTORY; save(); playHardStory(false, function () { bossIntro(ui); }); return; }
+    var b = Boss.of(ui, Boss.won(S, LASTB)), a = Assets.A[b.art], R = b.rule, s = bossScreen(), w = Boss.won(S, ui);
+    s.append(h("div", { class: "qtop" }, [h("button", { class: "iconbtn", "aria-label": "학습 경로로", onclick: home, text: "←" })]));
+    s.append(h("div", { class: "bossintro" + (b.last ? " king" : "") }, [a && a.src ? h("img", { class: "bossbig", src: a.src, alt: b.name }) : h("div", { class: "bossbig gate", "aria-hidden": "true", text: "🏆" }), h("p", { class: "bubble", text: b.name + ": \"" + b.line + "\"" })]));
+    s.append(h("h1", { text: "유닛 " + (ui + 1) + " 보스 · " + b.name }), h("p", { class: "bstars big", role: "img", "aria-label": "난이도 별 " + b.star + "개", text: "★".repeat(b.star) }));
+    s.append(h("ul", { class: "card bossrule" }, [
+      h("li", { text: "하드 문제 " + R.q + "개" + (b.last ? " (모든 유닛에서 골고루)" : " (이 유닛에서)") }),
+      b.last ? h("li", { text: "마지막은 언제나 '" + HB.KING.title + "' 시나리오" }) : null,
+      h("li", { text: "문제마다 새 서버예요. 앞 문제에서 만든 것은 남아 있지 않아요" }),
+      h("li", { text: "하트 " + R.hearts + "개: 틀린 입력·포기·시간 초과마다 하나씩 잃어요" }),
+      h("li", { text: R.hints ? "💡 힌트는 이 보스전에서 " + R.hints + "번만" : "힌트 없음" }),
+      R.st ? h("li", { text: "시나리오·문제 해결 유형 " + R.st + "개 이상" }) : null,
+      h("li", { text: "이기면 하드 XP +" + b.xp + (w ? " · 이미 물리쳤어요" : b.last ? " · 처음 이기면 되찾은 절대투구와 히든 상자, XP +" + KINGXP : " · 처음 이기면 황금 상자") })]));
+    s.append(h("div", { class: "qfoot" }, [h("button", { class: "btn primary", "data-primary": "1", text: w ? "다시 도전" : "도전 시작", onclick: function () { if (b.last && !w && !S.seenKing) { S.seenKing = true; save(); Voice.stop(); Story.play(Story.hardScenes(Story.HARD_KING, chNow()), function () { startBoss(ui); }, "대마왕 앞"); } else startBoss(ui); } })]));
+    speak(b.vr + "-line", [[b.role, b.line]]);
+  }
+  function noMotion() { return !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); }
+  /* 대결 무대: 오른쪽 위 보스 + 이름표(이름·별·HP 칸), 왼쪽 아래 고른 캐릭터 + 이름표(하트). 대마왕은 무대를 꽉 채움 */
+  function arena(b) {
+    var castle = b.last && Assets.A["art.castle"] && Assets.A["art.castle"].src;   /* v63: 대마왕전 하늘 = 대마왕 성 그림 */
+    var a = Assets.A[b.art], pic = a && a.src, ch = chNow();
+    /* v60 2.5D: .foe(공격·피격 연출) > .tilt(가끔 몸 기울이기) > 그림(숨쉬기). 층마다 움직임이 따로라 서로 덮어쓰지 않음 */
+    var tilt = h("div", { class: "tilt" }, pic ? [h("img", { class: "foe-art", src: pic, alt: "" })] : [h("span", { class: "foe-art", text: b.emo }), b.last ? h("em", { text: "👑" }) : null]);
+    if (!pic && Boss.SIL[b.kind]) tilt.firstChild.innerHTML = Boss.SIL[b.kind];
+    var foe = h("div", { class: "foe" + (pic ? "" : " emo"), "aria-hidden": "true" }, [tilt]);
+    var me = Mascot.el("idle", b.last ? 128 : 140, "", { who: Boss.won(S, Boss.UNIT.length - 1) ? (ch === "hero" ? "king" : ch + ".king") : ch === "hero" ? "full" : ch + ".full" }); me.classList.add("me");   /* 대마왕을 이기기 전엔 투구·왕관이 없음 (v67) */
+    return h("div", { class: "arena" + (b.last ? " king" : "") + (pic ? "" : " noart"), "data-boss": b.kind, role: "img", "aria-label": b.name + " 와 대결 중" }, [
+      /* 카메라(.cam): 먼 하늘·바다·가까운 바닥 3겹 (조금씩 다르게 흔들려 깊이감), 그림자, 보스, 우리 캐릭터 */
+      h("div", { class: "cam", "aria-hidden": "true" }, [h("span", { class: "lay sky" + (castle ? " pic" : ""), style: castle ? "background-image: linear-gradient(rgba(16,4,14,.25), rgba(42,8,24,.7)), url(" + castle + ")" : null }), h("span", { class: "lay sea" }), h("span", { class: "lay floor" }),
+        h("span", { class: "pad foe-pad" }), foe, h("span", { class: "pad me-pad" }), me]),
+      h("span", { class: "flash", "aria-hidden": "true" }),
+      h("div", { class: "plate foe-plate" }, [h("div", { class: "pn" }, [h("span", { text: b.name }), h("span", { class: "bstars", "aria-label": "난이도 별 " + b.star + "개", text: "★".repeat(b.star) })]), h("div", { class: "bhp", id: "bhp", role: "img" })]),
+      h("div", { class: "plate me-plate" }, [h("div", { class: "pn" }, [h("span", { text: chName(ch) }), h("span", { class: "hhearts", id: "hhearts", role: "img" })])])]);
+  }
+  var KINGXP = 50;   /* 대마왕을 처음 물리친 보너스 */
+  function startBoss(ui) {
+    var b = Boss.of(ui), ns = Boss.lessons(UNITS, ui, function (n) { return HB.forLesson(n).length; });
+    var seed = (Date.now() ^ Math.imul(ui + 101, 2654435761) ^ Math.floor(Math.random() * 1e9)) >>> 0;
+    HS = { n: ns[0], boss: ui, set: Boss.pickSet(HB, ns, b.rule, seed, S.bossQ), i: 0, res: [], xp: 0, wrong: 0, ghost: false, hearts: b.rule.hearts, hints: b.rule.hints, hits: 0, met: false, re: Boss.won(S, LASTB) };
+    dropBoxes();
+    try { Bgm.battle(ui + 1); } catch (e) {}   /* 보스마다 다른 전투곡 (v70) */
+    hardBegin();
+  }
+  function bossFinish() {
+    hardStopTimer();
+    var run = HS, ui = run.boss, b = Boss.of(ui, run.re), win = run.hearts > 0, first = win && !Boss.won(S, ui), kx = first && b.last ? KINGXP : 0;
+    var base = run.xp + (win ? b.xp : 0) + kx, sb = win ? Bonus.streakXp(base, S.streak) : 0, total = base + sb, hb = null;   /* 연속 보너스는 이겼을 때만 */
+    if (total) { addXp(total); S.hardXp = (S.hardXp || 0) + total; }
+    if (win) { var w0 = S.boss[ui] || { n: 0 }; S.boss[ui] = { n: (w0.n || 0) + 1, at: w0.at || Date.now() }; if (first) hb = AV.give(S.av, b.last ? "hidden" : "gold", KDay.wall()); }
+    save(); pushScore();
+    setTimeout(function () { streakBox(); if (hb) boxGet(hb, b.name + eul(b.name) + " 처음 물리쳤어요"); }, 900);
+    if (!run.jingle) Sfx.play(win ? "fanfare" : "bad");
+    HS = null;
+    try { if (!run.jingle) Bgm.battle(null); } catch (e) {}   /* 짧은 곡이 안 났으면 바로 원래 곡으로 */
+    var s = bossScreen(), a = Assets.A[b.art], lead = chNow(), mates = ["hero", "crush", "friend"].filter(function (c) { return c !== lead; }).map(chName);
+    var cheer = b.cheer[Math.floor(Math.random() * b.cheer.length)]; lastBoss = ui;   /* 지도로 돌아가면 이 보스 자리로 (v75) */
+    s.append(h("div", { class: "done-hero bossdone " + (win ? "win" : "lose") }, [
+      a && a.src ? h("img", { class: "bossbig" + (win ? " down" : ""), src: a.src, alt: "" }) : h("div", { class: "bossbig gate" + (win ? " down" : ""), "aria-hidden": "true", text: "🏆" }),
+      h("h1", { tabindex: "-1", text: win ? b.name + eul(b.name) + " 물리쳤어요!" : "아쉬워요! 하트를 모두 잃었어요" }),
+      h("p", { class: "sub", text: !win ? "다른 문제로 언제든 다시 도전해요. 하드 문제를 더 풀어 보고 와도 좋아요."
+        : chName(lead) + ": \"" + cheer[0] + "\"  " + mates.join("·") + ": \"" + cheer[1] + "\"" + (first && !b.last ? " · 유닛 " + (ui + 2) + " 하드가 열렸어요" : "") })]));
+    if (!win) { lossCard(s, run.lost); s.append(h("p", { class: "blostl", text: Boss.say("lose") })); speak("blost", [["N", Boss.say("lose")]]); }
+    if (win && b.last && !run.re) s.append(helmCard(true));
+    var ul = h("ul", { class: "hresult", "aria-label": "문제별 결과" });
+    run.res.forEach(function (r) { ul.append(h("li", { class: r.ok ? "ok" : "bad" }, [h("span", { class: "htag sm t-" + r.type, text: r.tag.split(" ")[0] }), h("span", { class: "hrt", text: r.title }), h("b", { text: r.ok ? "+" + (r.xp + r.bonus) : "✗" })])); });
+    s.append(ul);
+    s.append(h("ul", { class: "bonuslist", "aria-label": "받은 XP" }, [
+      h("li", null, [h("span", { text: "문제 XP" }), h("b", { text: "+" + run.xp })]),
+      win ? h("li", null, [h("span", { text: "⚔ 보스 보너스 (★" + b.star + ")" }), h("b", { text: "+" + b.xp })]) : null,
+      kx ? h("li", null, [h("span", { text: "👑 하드 모드 첫 완주" }), h("b", { text: "+" + kx })]) : null,
+      sb ? h("li", null, [h("span", { text: "🔥 연속 보너스" }), h("b", { text: "+" + sb })]) : null,
+      h("li", { class: "sum" }, [h("span", { text: "합계" }), h("b", { text: "+" + total + " XP" })])]));
+    if (win) lossCard(s, run.lost);
+    /* 결과 화면에는 Enter 로 눌리는 단추를 두지 않음: 명령을 치던 손이 그대로 넘기지 않게 (v75) */
+    var after = win && b.last && first ? function () { playHardStory(true, home); } : home;
+    s.append(h("div", { class: "qfoot" }, win ? [h("button", { class: "btn primary", text: win && b.last && first ? "엔딩 보기 ›" : "지도로", onclick: after })]
+      : [h("button", { class: "btn ghost", text: "지도로", onclick: home }), h("button", { class: "btn primary", text: "다시 도전", onclick: function () { startBoss(ui); } })]));
+    /* 대결 화면의 마지막 [다음]과 같은 자리라, 1초 동안은 눌러도 넘어가지 않음 (v73) */
+    var ft = s.querySelector(".qfoot"), lock = [].slice.call(ft.querySelectorAll("button"));
+    ft.classList.add("held"); lock.forEach(function (b) { b.disabled = true; });
+    setTimeout(function () { ft.classList.remove("held"); lock.forEach(function (b) { b.disabled = false; }); }, 1000);
+    var hh = s.querySelector("h1"); if (hh) hh.focus();
+  }
+  /* 장비 탭의 이야기: 지금까지 온 만큼만 (v70) */
+  function storyText() {
+    var t = ["꽥꽥이 바닷가에서 주운 '절대투구'에 홀려 '황제'가 되고, 팽순까지 홀려 데려갔어요. 팽수는 장비를 하나씩 모으며 친구들을 되찾을 실력을 키워요."];
+    if (hardUnlocked()) t = ["장비를 모두 모은 팽수는 꽥꽥과 팽순을 되찾았어요. 그런데 투구의 주인은 따로 있었어요. 대마왕 범고래가 투구와 왕관을 빼앗고 마을 서버를 모두 꺼 버렸어요.", Boss.road(S)];
+    if (Boss.won(S, LASTB)) t[1] = "셋은 대마왕을 이기고 투구와 왕관을 모두 되찾았어요. 마을 서버에 다시 불이 켜졌고, 대마왕과 부하들은 든든한 이웃이 되었어요.";
+    return t;
+  }
+  /* 대마왕을 이기고 받은 기념품. 저장은 따로 없음: 대마왕을 이긴 기록이 곧 보유 */
+  function helmCard(got) {
+    var a = Assets.A["prop.helm"];
+    return h("div", { class: "card helmcard" }, [a && a.src ? h("img", { src: a.src, alt: "" }) : h("span", { "aria-hidden": "true", text: "🏆" }),
+      h("div", null, [h("b", { text: (got ? "🏆 획득! " : "🏆 ") + "되찾은 절대투구" }), h("small", { text: "대마왕 범고래를 물리친 증표" + (got ? ". 장비 탭에서 언제든 볼 수 있어요" : "") })])]);
+  }
+  /* 보스전에서 하트를 잃은 곳: 문제마다 친 명령·오류와 모범 답안 (v75) */
+  function lossCard(s, lost) {
+    if (!lost || !lost.length) return;
+    var box = h("div", { class: "card losscard" }, [h("h3", { text: "💔 하트를 잃은 곳" })]);
+    lost.forEach(function (r, k) {
+      if (!k || lost[k - 1].i !== r.i) box.append(h("p", { class: "losst", text: r.title }));
+      box.append(h("pre", { class: "lossc" }, [r.c ? h("b", { text: r.c + " ✗" }) : null, r.c && r.o ? "\n" : "", r.o || ""]));
+      if (k === lost.length - 1 || lost[k + 1].i !== r.i) box.append(h("p", { class: "sub", text: "모범 답안" }), h("pre", { class: "hmodel" }, [r.model.join("\n")]));
+    });
+    s.append(box);
+  }
+  function modelCard(s, res) {
+    var bad = res.filter(function (r) { return !r.ok; }); if (!bad.length) return;
+    var box = h("div", { class: "card" }, [h("h3", { text: "못 푼 문제의 모범 답안" })]);
+    bad.forEach(function (r) { box.append(h("p", { class: "sub", text: r.title }), h("pre", { class: "hmodel" }, [r.model.join("\n")])); });
+    s.append(box);
   }
   function hardFinish() {
     hardStopTimer();
@@ -1343,14 +1854,9 @@
       : had ? "실수 없이 2번 연속 통과해서 오답 노트에서 뺐어요! 🎉" : "오답 노트에 남길 문제가 없어요.";
     if (note && note.clean) msg = "실수 없이 통과했어요 (" + note.clean + "/2). 한 번 더 통과하면 오답 노트에서 빠져요.";
     s.append(h("p", { class: "card", text: msg }));
-    var bad = run.res.filter(function (r) { return !r.ok; });
-    if (bad.length) {
-      var box = h("div", { class: "card" }, [h("h3", { text: "못 푼 문제의 모범 답안" })]);
-      bad.forEach(function (r) { box.append(h("p", { class: "sub", text: r.title }), h("pre", { class: "hmodel" }, [r.model.join("\n")])); });
-      s.append(box);
-    }
+    modelCard(s, run.res);
     s.append(h("div", { class: "qfoot" }, [h("div", { class: "row" }, [h("button", { class: "btn ghost", text: "학습 경로로", onclick: home })]),
-      h("button", { class: "btn primary", "data-primary": "1", text: "새 문제로 다시 풀기", onclick: function () { startHard(n); } })]));
+      h("button", { class: "btn primary", text: "새 문제로 다시 풀기", onclick: function () { startHard(n); } })]));
   }
   function hardRows(c) {
     var list = HD.noteList(S.hardNote);
@@ -1395,35 +1901,8 @@
   function ownedCount() { return Mascot.items.filter(function (it) { return owned(it.id); }).length; }
   function stageNow() { return Mascot.stageOf(ownedCount()); }
   /* 성장 단계가 오르면 짧은 '새 모습!' 연출 */
-  function newLook(st, then) {
-    var info = Mascot.stages[st - 1], m = Mascot.el("cheer", 150, "pop-in", { stage: st });
-    Sfx.play("fanfare");
-    modal("새 모습!", [h("div", { class: "itemget newlook" }, [m, h("h3", { text: st + "단계 · " + info.name }),
-      h("p", { text: st === 2 ? "팽수: \"이제 웬만한 문제에도 당황하지 않아!\"" : "팽수: \"이제 꽥꽥이에게 내 실력을 보여 줄 때야!\"" })])],
-      [{ text: "멋지다!", cls: "primary", fn: then }]);
-  }
   /* ───── 매일 보너스 연출 ───── */
   var BADGE_NAME = { 3: "새싹 셸러", 7: "일주일 개근", 14: "보름 수련", 30: "한 달 마스터" };
-  function badgeGet(n, then) {
-    Sfx.play("fanfare");
-    modal("🏅 연속 " + n + "일 배지!", [h("div", { class: "itemget" }, [h("div", { class: "badge-big pop-in", "aria-hidden": "true", text: "🏅" }), Mascot.el("cheer", 96),
-      h("h3", { text: BADGE_NAME[n] }), h("p", { text: n + "일 연속으로 공부했어요. 장비 탭 배지 모음에 들어갔어요." + (n === 7 || n === 14 ? " 🧊 연속 보호권도 1개 받았어요." : "") })])],
-      [{ text: "좋아!", cls: "primary", fn: then }]);
-  }
-  function openChest(then) {
-    if (S.chestDay === day(0)) { if (then) then(); return; }
-    S.chestDay = day(0);
-    var r = Bonus.chest(Math.random, S.hearts >= MAXH);
-    if (r.kind === "heart") S.hearts = Math.min(MAXH, S.hearts + 1); else addXp(r.n);
-    save(); pushScore();
-    var box = h("button", { class: "chest", "aria-label": "상자 열기", text: "🎁" }), res = h("p", { class: "chest-res", "aria-live": "polite" });
-    var shown = false;
-    function reveal() { if (shown) return; shown = true; box.classList.add("open"); box.textContent = r.kind === "heart" ? "❤️" : "⚡"; Sfx.play("ok");
-      res.textContent = r.kind === "heart" ? "하트 +1! (♥ " + S.hearts + "/" + MAXH + ")" : "보너스 +" + r.n + " XP!"; }
-    box.onclick = reveal;
-    modal("🎁 오늘 목표 달성!", [h("div", { class: "itemget" }, [h("p", { text: "오늘 " + Bonus.GOAL + " XP 를 채워서 상자를 받았어요. 눌러서 열어 보세요." }), box, res])],
-      [{ text: "받기", cls: "primary", fn: function () { reveal(); then && then(); } }]);
-  }
   function badgeShelf() {
     var g = h("div", { class: "badges" });
     Bonus.BADGES.forEach(function (n) {
@@ -1535,10 +2014,12 @@
   /* 받침이 있으면 을, 없으면 를 */
   function josaEul(w) { var c = w.charCodeAt(w.length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? "을" : "를"; }
   /* "장비를 얻었다!" 연출: 어두운 화면 + 가운데 장비 pop + 아래 대화 상자(한 글자씩).
-     탭: 타이핑 중이면 끝까지 → 설명과 대사 → 닫기. 동작 줄이기면 연출 없이 바로 */
-  function gearDialog(it, then) {
+     탭: 타이핑 중이면 끝까지 → 설명과 대사 → 닫기. 동작 줄이기면 연출 없이 바로.
+     all: 마지막 장비(모두 모음, v44) → 뒤에 번개와 날아다니는 리눅스 명령어 (storm) */
+  function gearDialog(it, then, all, look) {
     var still = matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
     var pages = ["팽수는 " + it.name + josaEul(it.name) + " 얻었다!", it.line + "\n팽수: \"" + it.say + "\""], pg = 0, typing = null, shown = "";
+    if (look) pages.push("새 모습! " + look + "단계 · " + Mascot.stages[look - 1].name + "\n팽수: \"" + (look === 2 ? "이제 웬만한 문제에도 당황하지 않아!" : "이제 꽥꽥이에게 내 실력을 보여 줄 때야!") + "\"");   /* 새 모습 창을 따로 띄우지 않고 마지막 쪽에 (v76) */
     var txt = h("p", { class: "rpg-text", "aria-live": "polite" }), more = h("span", { class: "rpg-more", "aria-hidden": "true", text: "▼" });
     var ov = h("div", { class: "gearget" + (still ? " still" : ""), role: "dialog", "aria-modal": "true", "aria-label": it.name + " 획득", tabindex: "-1" }, [
       h("div", { class: "gg-shine", "aria-hidden": "true" }), h("div", { class: "gg-item" }, [Mascot.icon(it.id, 150)]),
@@ -1551,19 +2032,64 @@
     }
     function tap() {
       if (typing) { clearInterval(typing); typing = null; txt.textContent = shown; more.hidden = false; return; }
-      if (++pg < pages.length) { Sfx.play("tap"); type(pages[pg]); return; }
+      if (++pg < pages.length) { Sfx.play("tap"); if (look && pg === pages.length - 1) ov.querySelector(".gg-item").replaceChildren(Mascot.el("cheer", 150, "pop-in", { stage: look })); type(pages[pg]); return; }
       document.removeEventListener("keydown", key, true); ov.remove(); if (then) then();
     }
     function key(e) { if (e.key === "Enter" || e.key === " " || e.key === "Escape") { e.preventDefault(); tap(); } }
     ov.onclick = tap; document.addEventListener("keydown", key, true);
     document.body.append(ov); ov.focus();
+    if (all && !still) storm(ov);   /* 창이 붙은 뒤에 (안 붙었으면 바로 멈춤) */
     Sfx.play("fanfare"); type(pages[0]);
+  }
+  /* 장비를 모두 모은 순간 (v44): 번개가 치고 배운 명령어들이 뒤에서 날아다님. 창이 닫히면 저절로 멈춤.
+     번쩍임은 1초에 3번 이하·밝기 0.3 이하 (광과민 안전). 동작 줄이기면 부르지 않음 */
+  var STORM_CMDS = ["ls -l", "chmod 755", "systemctl enable --now", "nmcli con up", "lvextend -r", "firewall-cmd --add-port", "tar czf", "grep -r", "useradd -G", "mount -a", "chown -R", "find / -user", "restorecon -Rv", "semanage port -a", "crontab -e", "tuned-adm profile", "hostnamectl", "vgcreate", "mkswap", "chronyc sources"];
+  var STORM_GAP = 340, STORM_FLASH = 0.3;   /* 번개 사이 최소 ms (→ 1초에 3번 이하), 번쩍임 최대 밝기 */
+  function stormAt(n) { return [180, 900, 1500].concat([3600, 3600 + STORM_GAP + 60, 7200])[n]; }   /* 번개 시각 (ms), 그 뒤로는 없음 */
+  function storm(ov) {
+    var cv = h("canvas", { class: "gg-storm", "aria-hidden": "true" }), g = cv.getContext && cv.getContext("2d"); if (!g) return;
+    ov.prepend(cv);
+    var W = 0, H = 0, dpr = Math.min(2, window.devicePixelRatio || 1), t0 = performance.now(), last = t0, words = [], bolts = [], flash = 0, k = 0, i;
+    function fit() { W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    function word(any) {
+      var a = Math.random() * 6.283, v = 40 + Math.random() * 110;
+      return { s: STORM_CMDS[Math.random() * STORM_CMDS.length | 0], x: any ? Math.random() * W : W / 2 + (Math.random() - 0.5) * 80, y: any ? Math.random() * H : H * 0.38 + (Math.random() - 0.5) * 60,
+        vx: Math.cos(a) * v, vy: Math.sin(a) * v, z: 12 + Math.random() * 11, a: 0.16 + Math.random() * 0.22, r: (Math.random() - 0.5) * 0.5, age: 0 };
+    }
+    function bolt() {
+      var x = W * (0.15 + Math.random() * 0.7), y = 0, pts = [[x, y]], end = H * (0.42 + Math.random() * 0.2), br = [];
+      while (y < end) { y += 18 + Math.random() * 26; x += (Math.random() - 0.5) * 46; pts.push([x, y]); if (Math.random() < 0.18) br.push([x, y]); }
+      return { pts: pts, br: br.map(function (p) { var q = [p], bx = p[0], by = p[1], d = Math.random() < 0.5 ? -1 : 1; for (var j = 0; j < 4; j++) { by += 14 + Math.random() * 16; bx += d * (8 + Math.random() * 18); q.push([bx, by]); } return q; }), age: 0 };
+    }
+    function line(p, w, c) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); p.forEach(function (q, j) { if (j) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.stroke(); }
+    fit(); for (i = 0; i < 16; i++) words.push(word(true));
+    addEventListener("resize", fit);
+    (function tick(now) {
+      if (!ov.isConnected) { removeEventListener("resize", fit); return; }
+      var dt = Math.min(50, now - last), t = now - t0; last = now;
+      if (stormAt(k) !== undefined && t >= stormAt(k)) { bolts.push(bolt()); flash = STORM_FLASH * (k % 3 === 2 ? 0.6 : 1); if (k !== 1 && k !== 4) Sfx.play("thunder"); k++; }
+      g.clearRect(0, 0, W, H);
+      g.textAlign = "center"; g.textBaseline = "middle";
+      words.forEach(function (w, j) {
+        w.age += dt; w.x += w.vx * dt / 1000; w.y += w.vy * dt / 1000;
+        if (w.x < -160 || w.x > W + 160 || w.y < -40 || w.y > H + 40) words[j] = word(false);
+        g.save(); g.globalAlpha = w.a * Math.min(1, w.age / 400); g.translate(w.x, w.y); g.rotate(w.r); g.font = "700 " + w.z + "px ui-monospace, Menlo, Consolas, monospace"; g.fillStyle = "#9fd4ff"; g.fillText(w.s, 0, 0); g.restore();
+      });
+      bolts = bolts.filter(function (b) { b.age += dt; return b.age < 320; });
+      bolts.forEach(function (b) {
+        var a = b.age < 60 ? 1 : 1 - (b.age - 60) / 260; g.save(); g.globalAlpha = a; g.lineJoin = "round"; g.shadowColor = "#8fc8ff"; g.shadowBlur = 18;
+        line(b.pts, 6, "rgba(143,200,255,.55)"); line(b.pts, 2.4, "#ffffff"); b.br.forEach(function (q) { line(q, 1.4, "#dff0ff"); }); g.restore();
+      });
+      if (flash > 0.005) { g.fillStyle = "rgba(220,235,255," + flash.toFixed(3) + ")"; g.fillRect(0, 0, W, H); flash *= Math.exp(-dt / 70); }
+      requestAnimationFrame(tick);
+    })(t0);
   }
   function itemGet(ui) {
     var it = Mascot.items[ui]; if (!it) return;
     var n = ownedCount(), up = Mascot.stageOf(n) > Mascot.stageOf(n - 1);
     var ending = function () { if (allUnits() && !S.seenEnd) playEnding(); };
-    gearDialog(it, function () { home(); if (up) newLook(Mascot.stageOf(n), ending); else ending(); });
+    if (document.querySelector(".gearget")) return;
+    gearDialog(it, function () { home(); ending(); }, n >= Mascot.items.length, up ? Mascot.stageOf(n) : 0);
   }
   /* 엔딩을 끝까지 보면 킹카 스킨 해금 (처음 한 번은 바로 입혀 줌) */
   function endingDone() {
@@ -1572,7 +2098,7 @@
     var hardNews = allUnits() && !S.hardNews; if (hardNews) S.hardNews = 1;
     save();
     if (first) setTimeout(function () { toast("👑 금왕관이 생겼어요! 장비 탭의 팽수가 킹카 모습이 돼요"); }, 50);
-    if (hardNews) setTimeout(function () { modal("🔥 하드 모드가 열렸어요!", [h("p", { text: "학습 탭 맨 위의 [기본 | 하드] 스위치에서 '하드'를 누르면 길 전체가 하드 모드로 바뀌어요. 단계 안내 없이 값이 매번 바뀌는 실전 문제예요. 힌트 없이 절반 이상 풀면 💛 황금 상자, 퍼펙트면 🌟 히든 상자!" })], [{ text: "좋아요", cls: "primary" }]); }, 120);
+    if (hardNews) setTimeout(function () { popped = true; modal("🔥 하드 모드가 열렸어요!", [h("p", { text: "학습 탭 맨 위의 [기본 | 하드] 스위치에서 '하드'를 누르면 길 전체가 하드 모드로 바뀌어요. 단계 안내 없이 값이 매번 바뀌는 실전 문제예요. 힌트 없이 절반 이상 풀면 💛 황금 상자, 퍼펙트면 🌟 히든 상자!" })], [{ text: "좋아요", cls: "primary" }]); }, 120);
   }
   function playEnding() { Story.play(Story.ENDING, function () { endingDone(); home(); }, "엔딩"); }
   /* ───── 장비 탭: 레이어 아바타 ───── */
@@ -1594,7 +2120,7 @@
   function isDark() { var t = document.documentElement.getAttribute("data-theme"); return t === "dark" || (t !== "light" && !!window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches); }
   function wearStart(main, stage, av) {
     var n = wearNext, id = S.av.cur; wearNext = null;
-    if (!WearFx.has(id)) return;
+    if (!WearFx.has(id) || !/\.cos\./.test(AV.look(Assets.A, lookNow()).key)) return;   /* 전설 옷 효과는 그 옷 그림이 보일 때만 (v47: 꽥꽥도. 그림 없는 캐릭터는 장비 그림이라 효과 없음) */
     if (n && (n.id !== id || Date.now() - n.at > 5000)) n = null;
     try { wearNow = WearFx.play({ main: main, stage: stage, avatar: av, id: id, old: n && n.old, short: n && n.short, reduce: calm(), dark: isDark, art: cutPic, sound: Sfx, busy: function () { return !!document.querySelector(".boxov, .modal-bg, .story, .gearget"); } }); } catch (e) { wearNow = null; }
     if (!wearNow || !wearNow.playing()) return;
@@ -1614,16 +2140,38 @@
      장비 화면(avatarEl)과 다른 모든 화면(Mascot.getLook)이 이 값을 같이 써서 서로 다를 수 없음 */
   function lookNow() {
     var show = AV.gearClamp(S.gearShow, ownedCount());
-    return { A: Assets.A, n: show, king: !!S.seenEnd && allUnits() && show === Mascot.items.length, cur: S.av.cur };
+    return { A: Assets.A, n: show, king: !!S.seenEnd && allUnits() && show === Mascot.items.length, cur: S.av.cur, ch: chNow() };
+  }
+  /* 지금 보이는 캐릭터 (v45): 하드 모드를 켠 동안만 고른 캐릭터 (그림이 있을 때). 기본 모드는 늘 팽수, 고른 값은 저장해 둠 */
+  function chNow() { var c = AV.chOf(S.av.ch); return hardMode() && AV.charReady(Assets.A, c) ? c : "hero"; }
+  function chName(c) { return AV.CHARS.filter(function (x) { return x.id === AV.chOf(c); })[0].name; }
+  function charPick() {
+    var hard = hardMode(), now = chNow(), row = h("div", { class: "chpick", role: "group", "aria-label": "캐릭터 고르기" });
+    AV.CHARS.forEach(function (c) {
+      var ready = AV.charReady(Assets.A, c.id), open = c.id === "hero" || hard && ready, on = now === c.id, pic = Assets.A[c.id + ".gear0"];
+      row.append(h("button", { class: "chbtn" + (on ? " on" : "") + (open ? "" : " locked"), "aria-pressed": String(on),
+        "aria-label": c.name + (on ? ", 고름" : open ? ", 눌러서 고르기" : ", 잠김. " + (ready ? "하드 모드를 켜면 고를 수 있어요" : "그림 준비 중")),
+        onclick: function () {
+          endPeek();
+          if (!open) { toast(!ready ? c.name + " 그림은 준비 중이에요" : hardUnlocked() ? "학습 탭에서 하드 모드를 켜면 " + c.name + (c.id === "friend" ? "을" : "이를") + " 고를 수 있어요" : HARD_LOCK_MSG); return; }
+          if (!on) { S.av.ch = c.id; gearSpark = true; save(); Sfx.play("tap"); toast(c.name + (c.id === "hero" ? "로" : "으로") + " 바꿨어요"); pushScore(); reGear(); }
+        } }, [pic && pic.src ? h("img", { class: "chimg", src: pic.src, alt: "", draggable: "false" }) : null, h("b", { text: c.name }), open ? null : h("small", { text: ready ? "🔒 하드" : "준비 중" })]));
+    });
+    var art = now === "hero" ? null : AV.charArt(Assets.A, now);
+    return h("div", { class: "card chcard" }, [h("h3", { text: "캐릭터" }), row,
+      h("p", { class: "sub", text: hard ? "하드 모드를 켜 둔 동안 고른 캐릭터로 보여요." + (art ? " " + chName(now) + " 그림: 장비 " + art.gear + "/" + Mascot.items.length + "단계 · 옷 " + art.cos + "/" + art.of + "벌 준비" : "")
+        : "하드 모드에서 팽순·꽥꽥을 고를 수 있어요. 기본 모드에서는 팽수예요." })]);
   }
   function avatarEl(size) {
     var o = lookNow(); o.size = size;
     var e = AV.el(o), it = AV.BY[S.av.cur];
-    e.setAttribute("aria-label", "팽수 아바타. 장비 " + o.n + "개" + (o.king ? ", 킹카 모습" : "") + (it ? ", " + it.name + " 차림" : ""));
+    e.setAttribute("aria-label", chName(o.ch) + " 아바타. 장비 " + o.n + "개" + (o.king ? ", 킹카 모습" : "") + (it ? ", " + it.name + " 차림" : ""));
     return e;
   }
+  /* 옷 그림: 지금 캐릭터의 그림, 없으면 팽수 그림 (준비 중 표시) */
+  function cosArt(it) { return Assets.A[AV.picOf(it, AV.cosReady(Assets.A, it, chNow()) ? chNow() : "hero")]; }
   function cosIcon(it, size) {
-    var a = Assets.A[AV.picOf(it)];   /* 전신 그림을 작게. 모든 옷이 같은 크기의 팽수 */
+    var a = cosArt(it);   /* 전신 그림을 작게 */
     if (a && a.src) return h("img", { class: "cosic", src: a.src, alt: "", style: "width:" + size + "px;height:" + size + "px" });
     return h("span", { class: "cosic", "aria-hidden": "true", style: "font-size:" + Math.round(size * 0.72) + "px", text: it.emoji });
   }
@@ -1633,7 +2181,7 @@
     function rows(list) { return h("ul", { class: "probs" }, list.filter(function (x) { return x[1]; }).map(function (x) { return h("li", { style: x[2] ? "--tc:" + x[2] : null }, [h("span", { text: x[0] }), h("b", { text: x[1] + "%" })]); })); }
     modal(boxName(kind, 38, " 확률"), [h("h3", { class: "probh", text: "등급 확률" }),
       rows(AV.TIERS.map(function (t, i) { return [t.name, b.w[i] / 10, t.color]; })),
-      h("p", { class: "sub", text: "같은 등급끼리는 확률이 같아요" + (AV.ITEMS.some(function (it) { return it.w > 1; }) ? " (새해 한복은 1월 2일부터 다른 영웅 옷보다 2배)." : ".") + (b.newOnly ? " 없는 옷이 있으면 늘 새 옷이 나와요. 그 등급을 다 모았으면 한 단계 낮은 등급에서, 그래도 없으면 높은 등급에서 나와요." : " 이미 가진 옷이 나오면 점수(하드 XP)와 조각 1개를 받아요.") }),
+      h("p", { class: "sub", text: "같은 등급끼리는 확률이 같아요" + (AV.ITEMS.some(function (it) { return it.w > 1; }) ? " (새해 한복은 1월 2일부터 다른 영웅 옷보다 2배)." : ".") + (b.least ? " 없는 옷이 있으면 늘 새 옷이 나와요. 희귀 이상만 나오고, 희귀 이상을 모두 모았으면 남은 고급·일반 옷이 나와요." : b.newOnly ? " 없는 옷이 있으면 늘 새 옷이 나와요. 그 등급을 다 모았으면 한 단계 낮은 등급에서, 그래도 없으면 높은 등급에서 나와요." : " 이미 가진 옷이 나오면 점수(하드 XP)와 조각 1개를 받아요.") }),
       h("p", { class: "sub", text: "모두 모으면 상자마다 하드 +" + AV.dupRange(b.w) + " XP 를 받아요." })].filter(Boolean), [{ text: "닫기", cls: "primary" }]);
   }
   /* 상자 그림: box.<종류>.webp 가 있으면 그것(목록·받는 법·획득 창). 없으면 목록은 이모지, 큰 자리(drawn)는 대신 그린 상자 */
@@ -1655,10 +2203,10 @@
     ov.append.apply(ov, [h("div", { class: "prize" }, [cosIcon(it, 264)]),
       ti === 4 && !r.dup ? h("p", { class: "legendband", text: "✨ 전설 등장! ✨" }) : null,
       r.dup ? h("h2", { tabindex: "-1" }, r.allDone ? ["모두 모았어요! ", h("b", { class: "tname", text: "[" + r.tier.name + "]" }), " " + it.name + " → 하드 +" + r.xp + " XP"]
-        : ["이미 가진 " + it.name + josa(it.name, "이에요", "예요") + " → 하드 +" + r.xp + " XP" + (r.shard ? " · 중복 조각 +1" : "")])
-        : h("h2", { tabindex: "-1" }, ["팽수는 ", h("b", { class: "tname", text: "[" + r.tier.name + "]" }), " " + it.name + josa(it.name, "을", "를") + " 얻었다!"]),
+        : ["이미 가진 " + it.name + josa(it.name, "이에요", "예요") + " → 중복 조각 +1"])
+        : h("h2", { tabindex: "-1" }, [chName(chNow()) + josa(chName(chNow()), "은", "는") + " ", h("b", { class: "tname", text: "[" + r.tier.name + "]" }), " " + it.name + josa(it.name, "을", "를") + " 얻었다!"]),
       h("p", { class: "sub", text: r.dup ? r.tier.name : r.roulette ? "행운 룰렛! 새 특별 아바타!" : "새 특별 아바타!" }),
-      h("div", { class: "row" }, [h("button", { class: "btn ghost", text: "닫기", onclick: close }),
+      h("div", { class: "row" }, [h("button", { class: "btn ghost", text: boxRun && boxRun.i < boxRun.n ? "다음 상자" : "닫기", onclick: close }),
         r.demo ? null : h("button", { class: "btn primary", "data-primary": "1", text: S.av.cur === it.id ? "입고 있어요" : "입어 보기", onclick: function () { if (S.av.cur !== it.id) wearIt(it.id, true); gearSpark = true; save(); close(); pushScore(); } })])].filter(Boolean));
   }
   /* 연출 → 결과 창. kind: 상자 종류, "none" 은 상자 없이 끝부분만(룰렛).
@@ -1667,14 +2215,16 @@
      - 룰렛 (showResult): 결과 r 이 이미 정해져 저장돼 있어서 기다림 없이 바로.
      연출 중 누르면(또는 Enter·Space·Esc) 결과로 건너뜀. 동작 줄이기거나 캔버스를 못 쓰면 가만히 있는 상자 → 바로 결과 (서서히 나타나기만) */
   function cutPic(n) { var a = Assets.A["cut." + n]; return a && a.src ? a.src : null; }
-  function prizeOpt(r) { return { tier: r.tier.id, dup: !!r.dup, scene: r.scene === undefined ? r.item.id : r.scene, pic: (Assets.A[AV.picOf(r.item)] || {}).src, emoji: r.item.emoji }; }
+  function prizeOpt(r) { return { tier: r.tier.id, dup: !!r.dup, scene: r.scene === undefined ? r.item.id : r.scene, pic: (cosArt(r.item) || {}).src, emoji: r.item.emoji }; }
   function showResult(r, kind, after) { return boxStage(kind, r, null, after); }
   function tapBox(kind, take, after) { return boxStage(kind, null, take, after); }
   function boxStage(kind, r, take, after) {
     var bx = AV.BOXES[kind], fx = null, ready = false, t0 = performance.now(), wait = !r, tapEls = [];
     var ov = h("div", { class: "boxov open", role: "dialog", "aria-modal": "true", "aria-label": bx ? bx.name + " 열기" : "행운 룰렛 결과", tabindex: "-1" });
-    var hush = null;
+    var hush = null, openEl = null;
+    if (boxRun && boxRun.n > 1) ov.append(h("p", { class: "boxno", "aria-label": "상자 " + boxRun.n + "개 중 " + boxRun.i + "번째", text: boxRun.i + " / " + boxRun.n }));
     function end() { if (fx) fx.stop(); if (hush) hush(); ov.remove(); if (after) after(); }
+    ov._drop = function () { if (fx) fx.stop(); if (hush) hush(); ov.remove(); afterBoxOv = null; boxRun = null; };
     function show() { ready = true; ov.classList.remove("wait"); ov.classList.add("go"); ov.querySelector("h2").focus(); }
     function plain() { if (ready) return; if (!ov.querySelector(".prize")) fillPrize(ov, r, end); ov.classList.add("still"); if (kind === "gift" || kind === "bok") hush = Sfx.play(kind === "bok" ? "arirang" : "carol", 0, 3.2); else Sfx.play(AV.TI[r.tier.id] >= 2 ? "fanfare" : "ok"); show(); }
     function still() { var b = ov.querySelector(".tapbox"); ov.classList.add("still"); if (wait && b) b.prepend(h("span", { class: "stillbox" }, [boxIcon(kind, 230, true)])); }
@@ -1684,8 +2234,11 @@
       wait = false;
       r = take(); if (!r) return end();
       tapEls.forEach(function (e) { e.remove(); }); ov.focus();
+      if (fx) ov.append(openEl = h("p", { class: "opening", role: "status" }, [h("b", { text: "열리는 중…" }), h("small", { text: "기다리면 결과가 나와요" })]));   /* 한 번만 누르면 된다는 걸 알려 줌 (v70) */
       if (!fx) { Sfx.play("boxtap"); return plain(); }
-      try { fx.go(prizeOpt(r)); } catch (e) { fx.stop(); fx = null; plain(); }
+      try { fx.go(prizeOpt(r)); } catch (e) { fx.stop(); fx = null; return plain(); }
+      /* 화면이 가려지거나 아주 느린 기기에서 그림이 멈춰 있으면 결과를 바로 보여 줌 (v70) */
+      setTimeout(function () { if (ready || !fx || !document.contains(ov)) return; fx.stop(); fx = null; if (openEl) { openEl.remove(); openEl = null; } plain(); }, (fx.plan && fx.plan.total || 6000) * 1.5 + 4000);
     }
     ov.onclick = function () { if (fx && !wait && !ready) fx.skip(); };
     ov.onkeydown = function (e) {
@@ -1705,7 +2258,7 @@
     document.body.append(ov); (tapEls[0] || ov).focus();
     if (!calm()) try {
       var o = { host: ov, kind: kind, wait: wait, closed: bx && boxPic(kind), open: bx && boxPic(kind, true), art: cutPic, sound: Sfx,
-        onReveal: function () { ov.classList.add("wait"); fillPrize(ov, r, end); return ov.querySelector(".prize"); }, onDone: show,
+        onReveal: function () { if (openEl) { openEl.remove(); openEl = null; } ov.classList.add("wait"); fillPrize(ov, r, end); return ov.querySelector(".prize"); }, onDone: show,
         onError: function () { fx = null; if (wait) still(); else plain(); } };
       if (r) { var p = prizeOpt(r); for (var k in p) o[k] = p[k]; }
       fx = BoxFx.play(o);
@@ -1760,6 +2313,7 @@
       return r;
     }, function () {
       if (document.querySelector(".av-stage")) reGear();
+      boxChip();
       if (afterBoxOv) { var f = afterBoxOv; afterBoxOv = null; setTimeout(f, 200); }
     });
   }
@@ -1770,9 +2324,10 @@
     var stage = h("div", { class: "av-stage" + (gearSpark && !WearFx.has(S.av.cur) ? " spark" : "") }, [av, gearSpark && !WearFx.has(S.av.cur) ? h("span", { class: "sparkle", "aria-hidden": "true" }) : null]);
     gearSpark = false;
     s.append(h("div", { class: "av-wrap" }, [stage, h("p", { class: "bubble av-count", text: "장비 " + n + "/" + Mascot.items.length + " · 특별 아바타 " + cn + "/" + AV.ITEMS.length })]));
+    s.append(charPick());
 
     /* 1. 클리어 장비 */
-    s.append(h("h2", { class: "sec", text: "클리어 장비" }), h("p", { class: "sub", text: "유닛 최종 평가를 통과할 때마다 하나씩 얻어요. 모은 개수만큼 팽수의 모습이 바뀌어요." }));
+    s.append(h("h2", { class: "sec", text: "클리어 장비" }), h("p", { class: "sub", text: "유닛 최종 평가를 통과할 때마다 하나씩 얻어요. 모은 개수만큼 " + chName(chNow()) + "의 모습이 바뀌어요." }));   /* 지금 보이는 캐릭터 이름 (v48) */
     var grid = h("div", { class: "gear-grid" });
     Mascot.items.forEach(function (it, i) {
       var have = owned(it.id), show = AV.gearClamp(S.gearShow, n), on = have && i + 1 <= show;
@@ -1812,9 +2367,9 @@
     var how = h("div", { class: "card howto" }, [h("h3", { text: "상자 받는 법" }), h("p", { class: "sub", text: "줄을 누르면 확률을 볼 수 있어요. 일 년 내내 나와요." })]);
     var ge = AV.eventOn(KDay.wall());
     var hu = hardUnlocked(), later = hu ? null : h("small", { class: "howlater", text: "(하드는 기본 모드를 모두 끝낸 뒤)" });
-    [["normal", "매일 1개씩", "레슨 1개 이하 틀림 " + AV.lessonBoxCount(S.av) + "/" + AV.LESSON_BOX_MAX, null, daily],
-      ["gold", "7일 연속 출석 · 유닛 최종 평가 통과 · 하드 모드 힌트 없이 절반 이상", "출석 " + att + "/7 · 최종 평가 " + AV.examBoxCount(S.av, "gold") + "/" + AV.EXAM_BOX_MAX, later],
-      ["hidden", "최종 평가 힌트 없이 전부 맞히기 · 하드 모드 퍼펙트", "최종 평가 " + AV.examBoxCount(S.av, "hidden") + "/" + AV.EXAM_BOX_MAX, later && later.cloneNode(true)]].forEach(function (r) {
+    [["normal", "매일 1개씩", LESSONBOX + " · 받은 횟수 " + AV.lessonBoxCount(S.av) + " / 최대 " + AV.LESSON_BOX_MAX, null, daily],
+      ["gold", "7일 연속 출석 · 유닛 최종 평가 통과 · 하드 모드 힌트 없이 절반 이상", "출석 " + att + "/7 · 최종 평가로 받은 횟수 " + AV.examBoxCount(S.av, "gold") + " / 최대 " + AV.EXAM_BOX_MAX, later],
+      ["hidden", "최종 평가 힌트 없이 전부 맞히기 · 하드 모드 퍼펙트", "최종 평가로 받은 횟수 " + AV.examBoxCount(S.av, "hidden") + " / 최대 " + AV.EXAM_BOX_MAX, later && later.cloneNode(true)]].forEach(function (r) {
       var bx = AV.BOXES[r[0]];
       how.append(h("button", { class: "howrow", "aria-label": bx.name + ": " + r[1] + (r[4] ? " " + r[4].map(function (d) { return d[0] + (d[1] ? " 오늘 받음" : ""); }).join(", ") : "") + (r[3] ? " " + r[3].textContent : "") + (r[2] ? ", " + r[2] : "") + ". 눌러서 확률 보기", onclick: function () { probModal(r[0]); } },
         [h("b", { class: "howbox" }, boxName(r[0], 32)), h("span", { class: "howwhat" }, [r[1], r[3] ? " " : "", r[3]].concat((r[4] || []).map(function (d) { return h("span", { class: "hday" + (d[1] ? " on" : "") }, [d[1] ? svg("hck", 16, CHECK) : h("i", { class: "hck" }), d[0]]); }))), r[2] ? h("small", { class: "howprog", text: r[2] }) : null]));
@@ -1832,20 +2387,24 @@
     s.append(h("h2", { class: "sec", text: "행운의 룰렛" }), rouletteCard());
     s.append(h("h2", { class: "sec", text: "특별 아바타" }));
     var wd = h("div", { class: "wardrobe" });
+    var chw = chNow(), hid = 0;
     AV.ITEMS.forEach(function (it) {
-      var have = !!S.av.own[it.id], on = S.av.cur === it.id, t = AV.TIERS[AV.TI[it.tier]];
-      wd.append(h("button", { class: "cos" + (have ? "" : " no") + (on ? " worn" : ""), style: "--tc:" + t.color, disabled: have ? null : true, "aria-pressed": have ? String(on) : null,
-        "aria-label": have ? it.name + ", " + t.name + (on ? ", 입음. 눌러서 벗기" : ", 눌러서 입기") : "아직 없는 " + t.name + " 아이템",
-        onclick: function () { endPeek(); var w = wearIt(it.id); save(); toast(it.name + (w ? " 입었어요" : " 벗었어요")); pushScore(); reGear(); } },
-        [cosIcon(it, 96), h("b", { text: have ? it.name : "???" }), h("small", { text: t.name }), S.av.seenNew[it.id] ? h("i", { class: "newdot", text: "N" }) : null]));
+      if (!AV.wears(it, chw)) { hid++; return; }   /* 고른 캐릭터가 입지 않는 옷은 안 보임 (v45) */
+      var have = !!S.av.own[it.id], on = S.av.cur === it.id, t = AV.TIERS[AV.TI[it.tier]], prep = have && !AV.cosReady(Assets.A, it, chNow());
+      wd.append(h("button", { class: "cos" + (have ? "" : " no") + (on && !prep ? " worn" : "") + (prep ? " prep" : ""), style: "--tc:" + t.color, disabled: have ? null : true, "aria-pressed": have ? String(on) : null,
+        "aria-label": have ? it.name + ", " + t.name + (prep ? ", " + chName(chw) + " 그림 준비 중이라 아직 못 입어요" : on ? ", 입음. 눌러서 벗기" : ", 눌러서 입기") : "아직 없는 " + t.name + " 아이템",
+        onclick: function () { endPeek(); if (prep) { toast(chName(chNow()) + "의 " + it.name + " 그림은 준비 중이에요"); return; } var w = wearIt(it.id); save(); toast(it.name + (w ? " 입었어요" : " 벗었어요")); pushScore(); reGear(); } },
+        [cosIcon(it, 96), h("b", { text: have ? it.name : "???" }), h("small", { text: prep ? "준비 중" : t.name }), S.av.seenNew[it.id] ? h("i", { class: "newdot", text: "N" }) : null]));
     });
     S.av.seenNew = {};
-    s.append(h("div", { class: "card" }, [h("h3", { text: cn + "/" + AV.ITEMS.length + " 모음" }), h("p", { class: "sub", text: "한 번에 한 벌만 입어요. 다시 누르면 벗고 장비 모습으로 돌아가요." }), wd]));
+    s.append(h("div", { class: "card" }, [h("h3", { text: cn + "/" + AV.ITEMS.length + " 모음" }), h("p", { class: "sub", text: "한 번에 한 벌만 입어요. 다시 누르면 벗고 장비 모습으로 돌아가요." + (hid ? " " + chName(chw) + (chw === "friend" ? "이" : "이가") + " 입지 않는 옷 " + hid + "벌은 팽수로 바꾸면 보여요." : "") }), wd]));
     save();
     s.append(badgeShelf());
-    s.append(h("div", { class: "card" }, [h("h3", { text: "이야기" }), h("p", { class: "sub", text: "바닷가에서 '절대투구'를 주운 꽥꽥이 투구 힘에 취해 잠깐 '황제'가 되어 버렸어요. 투구의 힘으로 팽순까지 홀려 데려갔어요. 팽수는 절대투구를 무찌르려고 장비를 하나씩 모으며 실력을 키워요. 마지막 유닛까지 깨면 팽순과 꽥꽥을 되찾을 수 있을까요?" }),
-      h("div", { class: "row", style: "margin-top:10px" }, [h("button", { class: "btn ghost", text: "오프닝 다시 보기", onclick: function () { playOpening(gearScreen); } }),
-        allUnits() || S.seenEnd ? h("button", { class: "btn ghost", text: "엔딩 다시 보기", onclick: function () { Story.play(Story.ENDING, function () { if (allUnits()) endingDone(); gearScreen(); }, "엔딩"); } }) : null])]));
+    s.append(h("div", { class: "card" }, [h("h3", { text: "이야기" }), Boss.won(S, LASTB) ? helmCard() : null].concat(storyText().map(function (t) { return h("p", { class: "sub", text: t }); }), [
+
+      h("div", { class: "row storybtns", style: "margin-top:10px" }, [h("button", { class: "btn ghost", text: "오프닝 다시 보기", onclick: function () { playOpening(gearScreen); } }),
+        allUnits() || S.seenEnd ? h("button", { class: "btn ghost", text: "엔딩 다시 보기", onclick: function () { Story.play(Story.ENDING, function () { if (allUnits()) endingDone(); gearScreen(); }, "엔딩"); } }) : null,
+        hardUnlocked() ? h("button", { class: "btn ghost", text: "하드 이야기 다시 보기", onclick: function () { playHardStory(false, gearScreen); } }) : null, hardEndBtn(gearScreen)])]).filter(Boolean)));
     app.append(tabbar("gear"));
     wearStart(s, stage, av);
     if (Object.keys(WearFx.LIST).some(function (id) { return S.av.own[id]; })) setTimeout(function () { BoxFx.preload(cutPic); }, 300);   /* 전설 옷이 있으면 장면 그림을 미리 */
@@ -1864,7 +2423,7 @@
       s.append(h("button", { class: "card revcard" + (cls || ""), onclick: function () { startReview(kind); } }, [h("h3", null, title), h("span", { class: "sub", text: sub }), extra || null]));
     }
     card("wrong", ["오답 복습", low ? h("span", { class: "hbadge", text: "♥+3" }) : null],
-      wi.wrong ? "틀린 문항 " + wi.items.length + "개 · 지금 유닛에서 틀린 것부터" : "아직 틀린 문항이 없어서 '" + stageInfo().title + "' 문항 " + wi.items.length + "개" + (low ? " · 끝내면 하트 +3" : ""), 4, null, low ? " stagecard" : "");
+      wi.wrong ? "틀린 문항 " + wi.items.length + "개 · 지금 유닛에서 틀린 것부터" : (Object.keys(S.miss).length ? "틀린 문항을 모두 복습했어요 · '" : "아직 틀린 문항이 없어서 '") + stageInfo().title + "' 문항 " + wi.items.length + "개" + (low ? " · 끝내면 하트 +3" : ""), 4, null, low ? " stagecard" : "");
     card("mix", ["랜덤 복습"], (S.done[ORDER[0]] ? "완료한 레슨" : "열린 레슨") + " " + pool.ls.length + "개에서 8문제" + (S.set.typing ? "" : " + 짝 맞추기"), 4);
     card("challenge", ["직접 입력 도전"], "8문제 모두 직접 입력", 6, h("p", { class: "promo" + (low ? " hot" : ""), text: "✨ 힌트 2개까지만 보고 맞히면 문제마다 ♥+1" }));
     s.append(noteCard());
@@ -1973,19 +2532,21 @@
     }
     s.append(h("div", { class: "card" }, [h("h3", { text: "학습" }),
       toggle("typing", "직접 입력 도전 모드", "모든 문제를 직접 입력으로 내요 (짝 맞추기 제외)"),
-      toggle("unlockAll", "모든 레슨 열기", "순서와 상관없이 원하는 문제부터 공부해요")]));
-    s.append(h("div", { class: "card" }, [h("h3", { text: "스토리" }), h("div", { class: "row" }, [
+      toggle("unlockAll", "모든 레슨 열기", "순서와 상관없이 원하는 문제부터 공부해요. 하드 모드는 기본 모드를 다 끝내야 열려요")]));
+    s.append(h("div", { class: "card" }, [h("h3", { text: "스토리" }), h("div", { class: "row storybtns" }, [
       h("button", { class: "btn ghost", text: "오프닝 다시 보기", onclick: function () { playOpening(settings); } }),
+      hardUnlocked() ? h("button", { class: "btn ghost", text: "하드 이야기 다시 보기", onclick: function () { playHardStory(false, settings); } }) : null, hardEndBtn(settings),
       h("button", { class: "btn ghost", text: "장비 화면", onclick: gearScreen })])]));
     var nw = newsNow();
     if (nw) s.append(h("div", { class: "card" }, [h("h3", { text: "📢 공지" }), h("button", { class: "btn ghost", text: nw.news.title, onclick: function () { showNews(nw); } })]));
     s.append(h("div", { class: "card" }, [h("h3", { text: "소리" }),
-      toggle("sound", "효과음", "조각·선택지 누를 때, 정답·오답, 힌트, 레슨 완료 소리")]));
+      toggle("sound", "효과음", "조각·선택지 누를 때, 정답·오답, 힌트, 레슨 완료 소리"),
+      h("div", { class: "opt" }, [h("span", { class: "t" }, ["배경음 크기", h("small", { text: "기본 모드는 겨울 곡, 하드 모드는 하드 곡이에요. 0 이면 조용해요." })])]), bgmSlider(), window.Bgm && window.indexedDB ? bgmFile() : null, window.Voice ? voiceSlider() : null]));
     s.append(h("div", { class: "card" }, [h("h3", { text: "내 기록" }),
       h("p", { text: "총 " + S.xp + " XP · 연속 " + S.streak + "일 · 완료 레슨 " + Object.keys(S.done).length + "/20 · 하트 " + S.hearts + "/" + MAXH }),
       h("button", { class: "btn danger", style: "margin-top:10px", text: "진행 초기화", onclick: function () {
         modal("진행을 모두 지울까요?", [h("p", { text: "XP, 연속 학습일, 하트, 완료한 레슨, 틀린 기록이 모두 지워져요. 되돌릴 수 없어요. (테마·효과음 설정은 남아요)" })],
-          [{ text: "취소", cls: "ghost" }, { text: "모두 지우기", cls: "danger", fn: function () { var th = S.set.theme, snd = S.set.sound, op = S.seenOpen; S = fresh(); S.set.theme = th; S.set.sound = snd; S.seenOpen = op; save(); clearSess(); home(); toast("진행을 초기화했어요"); } }]);
+          [{ text: "취소", cls: "ghost" }, { text: "모두 지우기", cls: "danger", fn: function () { var th = S.set.theme, snd = S.set.sound, bv = S.set.bgmVol, op = S.seenOpen; S = fresh(); S.set.theme = th; S.set.sound = snd; S.set.bgmVol = bv; S.seenOpen = op; save(); clearSess(); home(); toast("진행을 초기화했어요"); } }]);
       } })]));
     s.append(h("div", { class: "card" }, [h("h3", { text: "원본 문제" }),
       h("p", { class: "sub", text: "문항은 RHCSA 기출 1~20번을 RHEL 9 기준으로 정리했어요. 시험 문제 캡처는 초대 링크로 들어온 사람에게만 보여요(앱 안에 캡처가 있으면 인터넷 없이). 풀이의 오타는 고쳐서 실었고, 각 레슨의 '풀이에서 고쳐 쓸 점'에 적어 두었어요." })]));
@@ -2063,6 +2624,7 @@
     ["🎬 엔딩", function () { peek(function () { Story.play(Story.ENDING, function () { go("settings"); }, "엔딩"); }); }],
     ["🔥 하드 열림 안내", function () { peek(function () { S.hardNews = 0; endingDone(); }); }],
     ["🧣 장비 획득 (망토)", function () { gearDialog(Mascot.items[4], null); }],
+    ["⚡ 장비 모두 모음", function () { var L = Mascot.items; gearDialog(L[L.length - 1], null, true); }],
     ["🏆 최종 평가 → 장비", function () { examShow(1); }],
     ["🏆 최종 평가 만점", function () { examShow(0); }],
     ["🎒 입학 선물", function () { peek(function () {   /* 이 선물의 옷을 뺀 상태에서 실제로 열어 봄 */
@@ -2085,8 +2647,12 @@
     if (modalEl) return;
     var tg = e.target, tag = tg && tg.tagName;
     var typing = tag === "INPUT" || tag === "TEXTAREA";
+    /* 고른 보기에서 Enter = 확인 (v76) */
+    if (e.key === "Enter" && tag === "BUTTON" && tg.hasAttribute("data-choice") && tg.getAttribute("aria-pressed") === "true") {
+      var ck = document.getElementById("checkBtn"); if (ck && !ck.disabled) { e.preventDefault(); if (!e.repeat) ck.click(); return; }
+    }
     if (e.key === "Enter" && !typing && tag !== "BUTTON" && tag !== "A" && tag !== "SUMMARY") {
-      var p = app.querySelector("[data-primary]:not(:disabled)");
+      var p = (document.querySelector(".boxov") || app).querySelector("[data-primary]:not(:disabled)");   /* 상자 창이 떠 있으면 그 창의 단추 (v76) */
       if (p) { e.preventDefault(); p.click(); }
       return;
     }

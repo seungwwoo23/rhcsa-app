@@ -47,9 +47,10 @@ def outfits():
         return set(re.findall(r'^\s*I\("([a-z][a-z-]*)"', f.read(), re.M))
 
 
-ID_RE = re.compile(r"^(cut\.(ship|sea|dragon|aurora|crane|moon|galaxy)|box\.(normal|gold|hidden|gift|bok)(\.open|\.s)?|tab\.(learn|review|dict|rank|gear|settings)|hero\.king|deco\.(campfire|snowman|sled|igloo)|node\.(active|done)|node\.hard(\.done)?|hero\.stage[123](\.(happy|sad|cheer))?|(crush|friend)\.(idle|happy|sad|cheer)|crush\.hypno|hero\.avatar\.base(\.nobranch)?|hero\.gear[0-8]|hero\.cos\.[a-z][a-z-]*|cos\.[a-z][a-z-]*|alpha\.(idle|lose)|gear\.(gloves|armor|watch|goggles|cape|epaulet|boots|sword|crown)|node\.ending|wheel\.(frame|hub|pointer))$")
+ID_RE = re.compile(r"^(cut\.(ship|sea|dragon|aurora|crane|moon|galaxy)|box\.(normal|gold|hidden|gift|bok)(\.open|\.s)?|tab\.(learn|review|dict|rank|gear|settings)|(hero|crush|friend)\.king|deco\.(campfire|snowman|sled|igloo)|node\.(active|done)|node\.hard(\.done)?|hero\.stage[123](\.(happy|sad|cheer))?|(crush|friend)\.(idle|happy|sad|cheer)|crush\.(hypno|crown)|friend\.helm|hero\.avatar\.base(\.nobranch)?|(hero|crush|friend)\.gear[0-8]|(hero|crush|friend)\.cos\.[a-z][a-z-]*|cos\.[a-z][a-z-]*|alpha\.(idle|lose)|gear\.(gloves|armor|watch|goggles|cape|epaulet|boots|sword|crown)|node\.ending|wheel\.(frame|hub|pointer)|boss\.(seal-(trident|twin)|shark-harpoon|orca-(axe|mace|shield|sword|king))|prop\.helm)$")
 # v26 에서 없앤 그림: 홈·피드백의 팽수도 장비 화면과 같은 모습이라 안 씀. raw 원본은 남아 있어도 다시 만들지 않음
-RETIRED = ("hero.winter", "hero.stage3.happy", "hero.stage3.sad")
+RETIRED = ("boss.leopard-seal", "boss.shark", "boss.orca",   # v67: tools/boss-variants.py 가 이 원본으로 부하 7마리를 만듦
+           "hero.winter", "hero.stage3.happy", "hero.stage3.sad")
 SIZE = 512
 # 종류별 설정: 눈이 붙은 버튼·장식은 허용 오차를 낮춰 흰 눈이 지워지지 않게, 캔버스 없이 꼭 맞게 자름
 KIND = {"tab": {"tol": 12, "w": 128, "square": 1}, "node": {"tol": 6, "w": 192}, "deco": {"tol": 10, "w": 360}}
@@ -73,7 +74,7 @@ def near_white(px, tol):
 #  - 캔버스 576: 모자·창이 넘치지 않게 512 보다 넓음. 화면에서는 576/512 배로 그려 장비 그림과 겹침 (css .av-fit)
 FIT, FIT_CANVAS, FIT_BODY_X, FIT_FLOOR = 1.185, 576, 248.5, 472
 WEDGE = ("flower-dress", "denim-dress")   # 팔과 치마 사이의 좁은 틈에 흰 종이가 남는 옷. 배경과 이어진 거의 순백(244 이상) 칸을 40칸까지 더 지움. 흰 털이 테두리에 닿는 옷(토끼 귀 등)은 넣지 않음
-FIT_UP = {"skating-dress": 15}   # 스케이트 날이 발바닥보다 아래라 그만큼 올려서 날 끝이 바닥선에 닿게
+FIT_UP = {"skating-dress": 15, "tennis": 5} # 스케이트 날이 발바닥보다 아래라 그만큼 올려서 날 끝이 바닥선에 닿게
 FIT_MORE = {"emperor-coat": 1.009}   # 원본에서 이미 7% 큼 → 다른 옷보다 8% 크게
 SIZES = os.path.join(ROOT, "tools", "outfit-sizes.json")
 
@@ -415,12 +416,97 @@ def cutout(src, tol, tight_w=0, square=0, fit=None, whole=False):
     return canvas
 
 
+# 엔딩 뒤 왕 그림 (v50, 팽순·꽥꽥): 원본이 같은 캐릭터 gear8 원본과 같은 배율·같은 바닥으로 그려져 있음.
+# 그래서 gear8 과 똑같이 줄이고 옮기면 몸 크기·발 위치가 장비 8단계와 같아짐. 왕관·투구가 위로 넘치면 넘치지 않을 만큼만 조금 더 줄임
+def king_fit(src, g8src, tol):
+    im, g8 = cutout(src, tol, whole=True), cutout(g8src, tol, whole=True)
+    gb, kb = g8.getbbox(), im.getbbox()
+    s = (SIZE * 0.92) / max(gb[2] - gb[0], gb[3] - gb[1])
+    floor = SIZE - round(SIZE * 0.04)
+    s = min(s, (floor - 4) / (gb[3] - kb[1]))
+    big = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
+    at = (round(SIZE / 2 - (gb[0] + gb[2]) / 2 * s), round(floor - gb[3] * s))
+    b = big.getbbox()
+    if b[0] + at[0] < 0 or b[2] + at[0] > SIZE or b[1] + at[1] < 0:
+        raise ValueError("왕 그림이 캔버스 밖으로 나가요 %s" % ((b, at),))
+    cv = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    cv.paste(big, at, big)
+    return cv
+
+
+def soft_top(im, part=0.6, px=9):
+    """v64 엔딩 성: 위쪽 오로라 하늘은 물감이 번지다 끝난 자리라 오려 낸 선이 또렷하게 보임 → 위쪽 가장자리만 안으로 px 만큼 흐려 배경에 녹임.
+    아래 얼음 섬은 윤곽선이 있어 그대로 (part 높이에서 자연스럽게 이어짐)."""
+    from PIL import ImageFilter, ImageChops
+    a = im.getchannel("A")
+    pad = Image.new("L", (im.width + 4 * px, im.height + 4 * px), 0)
+    pad.paste(a, (2 * px, 2 * px))
+    soft = pad.filter(ImageFilter.MinFilter(2 * px + 1)).filter(ImageFilter.GaussianBlur(px * 0.55)).crop((2 * px, 2 * px, 2 * px + im.width, 2 * px + im.height))
+    y1, y0 = im.height * part, im.height * (part - 0.06)
+    m = Image.new("L", (1, im.height))
+    for y in range(im.height):
+        m.putpixel((0, y), 255 if y <= y0 else 0 if y >= y1 else round(255 * (y1 - y) / (y1 - y0)))
+    out = im.copy()
+    out.putalpha(Image.composite(ImageChops.darker(soft, a), a, m.resize(im.size)))
+    return out
+
+
+def vignette(src):
+    """v62 대마왕 범고래: 아래 1/3 이 파도·폭풍 하늘이라 몸만 오려 내면 테두리가 지저분해짐.
+    파도째 쓰고, 테두리에서 이어진 밝은 하늘만 투명하게 + 가장자리를 타원으로 부드럽게 흐려 어떤 배경에도 녹아들게 함."""
+    from PIL import ImageFilter, ImageChops
+    im = Image.open(src).convert("RGB").resize((SIZE, SIZE), Image.LANCZOS)
+    px = im.load()
+    n = SIZE
+    seen = bytearray(n * n)
+    q = deque()
+    def pale(x, y):
+        r, g, b = px[x, y]
+        return min(r, g, b) > 168 and max(r, g, b) - min(r, g, b) < 40
+    for i in range(n):
+        for x, y in ((i, 0), (i, n - 1), (0, i), (n - 1, i)):
+            if not seen[y * n + x] and pale(x, y) and y < n * 0.7:
+                seen[y * n + x] = 1; q.append((x, y))
+    while q:
+        x, y = q.popleft()
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            u, v = x + dx, y + dy
+            if 0 <= u < n and 0 <= v < n * 0.72 and not seen[v * n + u] and pale(u, v):
+                seen[v * n + u] = 1; q.append((u, v))
+    sky = Image.frombytes("L", (n, n), bytes(0 if c else 255 for c in seen)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(3))
+    # 타원 흐림: 가운데는 그대로, 가장자리로 갈수록 투명 (아래 파도는 더 일찍 흐려짐)
+    oval = Image.new("L", (n, n))
+    op = oval.load()
+    for y in range(n):
+        for x in range(n):
+            dx = (x - n * 0.5) / (n * 0.5)
+            dy = (y - n * 0.46) / (n * (0.5 if y < n * 0.46 else 0.47))
+            d = (dx * dx + dy * dy) ** 0.5
+            op[x, y] = 255 if d < 0.78 else 0 if d > 1.0 else round(255 * (1 - (d - 0.78) / 0.22) ** 1.6)
+    a = ImageChops.multiply(sky, oval)
+    out = im.convert("RGBA")
+    out.putalpha(a)
+    return out
+
+
+def alpha_fit(path):
+    """v67: 이미 투명 배경으로 만든 그림 (tools/boss-variants.py): 꼭 맞게 잘라 512 정사각형에 (아래쪽에 붙임)"""
+    im = Image.open(path)
+    im = im.crop(im.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox())
+    f = min(500 / im.width, 500 / im.height)
+    im = im.convert("RGBa").resize((round(im.width * f), round(im.height * f)), Image.LANCZOS).convert("RGBA")
+    out = Image.new("RGBA", (SIZE, SIZE))
+    out.paste(im, ((SIZE - im.width) // 2, SIZE - 6 - im.height))
+    return out
+
+
 def write_list():
     chars = sorted(f[:-5] for f in os.listdir(OUT) if f.endswith(".webp") and ID_RE.match(f[:-5])) if os.path.isdir(OUT) else []
     opening = sorted(int(m.group(1)) for f in (os.listdir(ART) if os.path.isdir(ART) else []) for m in [re.match(r"^opening-([1-5])\.webp$", f)] if m)
+    extra = [n for n in ("castle", "castle-calm") if os.path.exists(os.path.join(ART, n + ".webp"))]   # 있을 때만 쓰는 장면 그림
     js = ("/* 그림 파일 목록 — tools/cutout.py 가 자동으로 다시 씀 (손으로 고쳐도 됨).\n"
-          "   chars: assets/chars/<id>.webp 가 있는 id, opening: assets/art/opening-<n>.webp 가 있는 장면 번호 */\n"
-          "var ART_LIST = { chars: [" + ", ".join('"%s"' % c for c in chars) + "], opening: [" + ", ".join(str(n) for n in opening) + "] };\n"
+          "   chars: assets/chars/<id>.webp 가 있는 id, opening: assets/art/opening-<n>.webp 가 있는 장면 번호, art: assets/art/<이름>.webp 가 있는 추가 장면 */\n"
+          "var ART_LIST = { chars: [" + ", ".join('"%s"' % c for c in chars) + "], opening: [" + ", ".join(str(n) for n in opening) + "], art: [" + ", ".join('"%s"' % n for n in extra) + "] };\n"
           "if (typeof module !== \"undefined\" && module.exports) module.exports = ART_LIST;\n")
     with open(LIST, "w", encoding="utf-8", newline="\n") as f:
         f.write(js)
@@ -443,7 +529,8 @@ def main():
         cid = ALIAS.get(cid, cid)
         if a.ids and cid not in a.ids and not any(cid.startswith(x.rstrip("*")) for x in a.ids if x.endswith("*")):
             continue
-        if cid in ("art.ending-reunion", "art.hero-scene", "art.beach", "art.server-room"):   # 장면 그림: 배경 그대로, 가로 1200px 이하 webp
+        if cid == "bg-castle": cid = "art.castle"   # v53 하드 모드 대마왕 성 (배너·이야기 배경)
+        if cid in ("art.ending-reunion", "art.hero-scene", "art.beach", "art.server-room", "art.castle"):   # 장면 그림: 배경 그대로, 가로 1200px 이하 webp
             im = Image.open(os.path.join(RAW, f)).convert("RGB")
             w, hh = im.size
             if w > 1200: im = im.resize((1200, round(1200 * hh / w)), Image.LANCZOS)
@@ -468,7 +555,7 @@ def main():
             print("건너뜀 (모르는 id): %s  → 예: hero.stage1.png, crush.happy.png" % f)
             bad += 1
             continue
-        m = re.match(r"^(?:hero\.)?cos\.(.+)$", cid)
+        m = re.match(r"^(?:(?:hero|crush|friend)\.)?cos\.(.+)$", cid)
         if m and (cid.startswith("cos.") or m.group(1) not in worn):
             print("건너뜀 (%s): %s" % ("옷장 아이콘은 안 씀" if cid.startswith("cos.") else "js/avatar.js ITEMS 에 없는 옷", f))
             continue
@@ -477,6 +564,10 @@ def main():
             out = Image.open(os.path.join(RAW, f)).convert("RGB")
             out = out.crop((0, 0, out.width, round(out.height * CUT_KEEP)))   # 맨 아래(오른쪽 아래의 별 모양 표시)는 잘라 냄
             out.thumbnail((1280, 1280), Image.LANCZOS)
+        elif cid == "boss.orca-king":   # v62: 파도째 타원 비네트
+            out = vignette(os.path.join(RAW, f))
+        elif re.match(r"^(boss|prop)\.", cid) and Image.open(os.path.join(RAW, f)).mode == "RGBA":
+            out = alpha_fit(os.path.join(RAW, f))
         elif cid.startswith("wheel."):
             out = cut_wheel(os.path.join(RAW, f), cid)
         elif cid.startswith("cut."):
@@ -496,6 +587,10 @@ def main():
             out = box_fit(two[0], two[1], cid.endswith(".open"))
         else:
             out = cutout(os.path.join(RAW, f), a.tol if a.tol is not None else k.get("tol", 20), k.get("w", 0), k.get("square", 0), m.group(1) if m else None)
+            if cid == "node.ending": out = soft_top(out)
+            g8 = os.path.join(RAW, cid[:-5] + ".gear8.png")
+            if re.match(r"^(crush|friend)\.king$", cid) and os.path.exists(g8):
+                out = king_fit(os.path.join(RAW, f), g8, a.tol if a.tol is not None else 20)
         if cid.startswith("gear."): out = out.resize((256, 256), Image.LANCZOS)   # 장비 그림은 256px
         out.save(os.path.join(OUT, cid + ".png"), optimize=True)
         q = 88 if not k else 80
@@ -514,9 +609,10 @@ def main():
             sizes = json.load(open(SIZES, encoding="utf-8")) if os.path.exists(SIZES) else {}
             with open(os.path.join(OUT, cid + ".webp"), "rb") as fh:
                 sha = hashlib.sha1(fh.read()).hexdigest()
-            sizes[m.group(1)] = {"eye": eye_gap(out), "box": list(out.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()), "sha1": sha}
+            key = cid if re.match(r"^(crush|friend)\.", cid) else m.group(1)   # 팽순·꽥꽥 옷은 따로 (팽수 값을 덮어쓰지 않게, v47)
+            sizes[key] = {"eye": eye_gap(out), "box": list(out.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()), "sha1": sha}
             with open(SIZES, "w", encoding="utf-8", newline="\n") as fh:
-                fh.write("{\n" + ",\n".join('  "%s": %s' % (i, json.dumps(sizes[i])) for i in sorted(sizes) if i in worn) + "\n}\n")
+                fh.write("{\n" + ",\n".join('  "%s": %s' % (i, json.dumps(sizes[i])) for i in sorted(sizes) if i in worn or re.sub(r"^(crush|friend)\.cos\.", "", i) in worn and "." in i) + "\n}\n")
         print("완료: %s → assets/chars/%s.png / .webp (%dKB, 품질 %d)" % (f, cid, kb, q))
     if not files:
         print("assets/raw/ 에 그림이 없어요. 목록만 새로 써요.")

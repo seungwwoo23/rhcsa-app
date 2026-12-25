@@ -10,10 +10,17 @@
     getLook: function () { return null; } };
   /* 작은 동그라미(64px 이하)에 얼굴이 가운데 오게: [얼굴 가운데 x, y, 확대] (그림 한 변 = 1).
      옷 그림은 모두 같은 몸·같은 자리라 하나면 되고, 키가 큰 황제펭귄 신사, 머리 장식이 있는 옷(귀·모자·리본·왕관. 지팡이와 부채도 들어오게), 장비 그림·킹카만 따로. 화면에서 얼굴 크기는 모두 비슷 */
-  var FACE = { "hero.cos.": [0.525, 0.315, 2.1], "hero.cos.emperor-coat": [0.525, 0.26, 2.2], "hero.cos.bunny-pajama": [0.505, 0.3, 1.72],
+  var FACE = { "hero.cos.": [0.525, 0.315, 2.1], "hero.cos.emperor-coat": [0.525, 0.26, 2.2], "friend.cos.emperor-coat": [0.525, 0.26, 2.2], "hero.cos.bunny-pajama": [0.505, 0.3, 1.72],
     "hero.cos.check-skirt": [0.505, 0.3, 2], "hero.cos.flower-dress": [0.51, 0.305, 2], "hero.cos.denim-dress": [0.51, 0.305, 2], "hero.cos.ballet-dress": [0.51, 0.305, 2], "hero.cos.pajama": [0.478, 0.312, 1.75], "hero.cos.witch-dress": [0.505, 0.302, 1.67], "hero.cos.santa-dress": [0.5, 0.31, 1.8],
-    "hero.cos.party-dress": [0.515, 0.3, 1.95], "hero.cos.skating-dress": [0.51, 0.305, 2], "hero.cos.galaxy-queen": [0.455, 0.356, 1.62], "hero.cos.cherry-fairy": [0.443, 0.365, 1.5], "hero.gear": [0.57, 0.23, 1.85], "hero.king": [0.575, 0.27, 2] };
-  function faceOf(id) { return FACE[id] || (/^hero\.cos\./.test(id) ? FACE["hero.cos."] : /^hero\.gear\d$/.test(id) ? FACE["hero.gear"] : null); }
+    "hero.cos.party-dress": [0.515, 0.3, 1.95], "hero.cos.skating-dress": [0.51, 0.305, 2], "hero.cos.galaxy-queen": [0.455, 0.356, 1.62], "hero.cos.cherry-fairy": [0.443, 0.365, 1.5], "hero.cos.school": [0.52, 0.3, 1.95], "hero.cos.pirate": [0.5, 0.29, 1.75], "hero.cos.mermaid": [0.51, 0.3, 1.8], "hero.gear": [0.57, 0.23, 1.85], "crush.gear": [0.5, 0.25, 2.1], "friend.gear": [0.5, 0.25, 2.1], "hero.king": [0.575, 0.27, 2], "crush.king": [0.545, 0.225, 1.75], "friend.king": [0.515, 0.215, 1.7] };   /* v50: 팽순 왕관·리본, 꽥꽥 투구 깃털까지 보이게 */
+  /* 팽순 옷 (v49): 같은 옷의 팽수 값에서 조금 위로·작게 (머리 위 리본까지 보이게) */
+  function crushFace(f) { return [f[0], +(f[1] - 0.025).toFixed(3), +(f[2] * 0.9).toFixed(3)]; }
+  function faceOf(id) {
+    var g = /^(hero|crush|friend)\.gear\d$/.exec(id), c = /^crush\.cos\.(.+)$/.exec(id);
+    if (FACE[id]) return FACE[id];
+    if (c) return crushFace(FACE["hero.cos." + c[1]] || FACE["hero.cos."]);
+    return /^(hero|crush|friend)\.cos\./.test(id) ? FACE["hero.cos."] : g ? FACE[g[1] + ".gear"] : null;
+  }
 
   /* 유닛 복습 완료 수 → 성장 단계 1~3 */
   function stageOf(n) { var s = 1; AS.STAGES.forEach(function (st) { if (n >= st.min) s = st.n; }); return s; }
@@ -27,6 +34,9 @@
     if (who === "friend") return [pick(["friend." + m, "friend.idle"]) || "friend." + m];
     if (who === "crush") { var c = pick(["crush." + m, "crush.idle"]); return c ? [c] : ["crush." + m, "crush.bow"]; }
     if (who === "king") return ["hero.king"];
+    if (/^(crush|friend)\.king$/.test(who)) return [hasSrc(who) ? who : who.split(".")[0] + ".idle"];   /* v53: 하드 이야기에서 앞장선 팽순·꽥꽥 */
+    if (/^(crush|friend)\.full$/.test(who)) { var g8 = who.split(".")[0] + ".gear8"; return [hasSrc(g8) ? g8 : who.split(".")[0] + ".idle"]; }   /* v67: 투구·왕관을 빼앗긴 동안 */
+    if (/^(crush\.(crown|base)|friend\.(helm|base))$/.test(who)) { var c0 = who.split(".")[0], one = pick([who, c0 + ".gear0", c0 + ".idle"]); return one ? [one] : layers(c0, m); }   /* v68: 하드 이야기의 동료 (갑옷 없이) */
     if (who === "full") return ["hero.gear8"];   /* 장비 8개를 다 갖춘 팽수 (엔딩 1~3컷). 표정 그림은 없고 움직임(fx-*)으로 */
     if (who === "bare" && hasSrc("hero.gear0")) return ["hero.gear0"];   /* 오프닝: 다시 봐도 늘 아무것도 안 입은 팽수 */
     if (who === "bare") return layers("hero", m, 1);
@@ -76,7 +86,7 @@
     function flush() { if (run.length) { html += svgOf(run); run = []; } }
     ls.forEach(function (id) {
       var e = A[id];
-      if (e && e.src) { flush(); html += '<img' + (/^hero\.cos\./.test(id) ? ' class="av-fit"' : "") + ' src="' + e.src + '" alt="" draggable="false">'; }
+      if (e && e.src) { flush(); html += '<img' + (/^(hero|crush|friend)\.cos\./.test(id) ? ' class="av-fit"' : "") + ' src="' + e.src + '" alt="" draggable="false">'; }
       else run.push(id);
     });
     flush();

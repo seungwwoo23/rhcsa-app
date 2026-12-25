@@ -77,6 +77,8 @@
   var SOUNDS = {
     /* ── 상자 열기 (v28): 톡 튀어나옴, 눌림, 단계마다 높아지는 소리 ── */
     carol: carol,
+    /* 번개 (v44): 찢어지는 소리 + 낮은 우르릉 */
+    thunder: function (c) { hiss(c, 0, 0.22, "highpass", 3200, 900, 0.08); hiss(c, 0.04, 1.5, "lowpass", 480, 80, 0.15); tone(c, 0.02, 62, 0.9, "sine", 0.07, 38); },
     arirang: function (c, end) { return carol(c, end, "arirang"); },
     boxpop: function (c) { tone(c, 0, 240, 0.16, "sine", 0.09, 620); hiss(c, 0, 0.08, "bandpass", 900, 2200, 0.03); },
     boxtap: function (c) { tone(c, 0, 330, 0.09, "triangle", 0.12, 150); tone(c, 0.01, 1240, 0.05, "sine", 0.04); },

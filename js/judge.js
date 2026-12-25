@@ -147,8 +147,13 @@
     return t[0] + " " + pos.join(" ") + " ||" + opts.sort().join(";");
   }
 
+  /* 설정 파일의 key=value 줄: .repo(INI)와 sudoers 의 ALL=(ALL) 은 = 앞뒤를 띄워도 같은 뜻 (v71). fstab 의 UUID= 처럼 칸 안에 든 = 는 그대로 */
+  function eqTight(s, item) {
+    s = norm(s);
+    return /^(\w+|%?\S+ ALL)=/.test(norm(item.a)) && !/^(UUID|LABEL|PARTUUID)=/.test(norm(item.a)) ? s.replace(/\s*=\s*/, "=") : s;
+  }
   function canon(s, item) {
-    if (item && item.kind === "conf") return item.ci ? norm(s).toLowerCase() : norm(s); /* ci: 대소문자를 가리지 않는 설정(Apache 지시어) */
+    if (item && item.kind === "conf") { var n = eqTight(s, item); return item.ci ? n.toLowerCase() : n; } /* ci: 대소문자를 가리지 않는 설정(Apache 지시어) */
     var t = cmdTokens(s);
     if (!t.length) return "";
     if (t[0] === "tar") return tarCanon(t);
@@ -169,7 +174,7 @@
   /* 오답 설명: 함정 조각 설명 + 빠진/남는 조각 */
   function explain(input, item) {
     var out = [];
-    var mine = norm(input).split(" ").filter(Boolean), ans = norm(item.a).split(" ");
+    var mine = (item.kind === "conf" ? eqTight(input, item) : norm(input)).split(" ").filter(Boolean), ans = norm(item.a).split(" ");
     var seen = {};
     (item.t || []).forEach(function (tr) {
       if (mine.indexOf(tr[0]) >= 0 && ans.indexOf(tr[0]) < 0 && !seen[tr[0]]) { seen[tr[0]] = 1; out.push({ tok: tr[0], text: tr[2] }); }

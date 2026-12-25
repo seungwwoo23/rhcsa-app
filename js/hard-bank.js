@@ -56,8 +56,9 @@
   P(1, "scenario", "net-static", "고정 IP 서버 만들기", function (r) {
     var h = r.pick(POOL.host) + "." + r.pick(POOL.dom), o = r.int(20, 220), ip = "172.25.250." + o, gw = "172.25.250.254", dns = r.pick(["172.25.250.254", "8.8.8.8", "168.126.63.1"]);
     return { cond: ["호스트 이름을 " + h + " 로 영구 설정", "연결 ens160 을 수동(manual) IPv4 " + ip + "/24 로", "게이트웨이 " + gw + ", DNS " + dns, "설정을 바로 적용할 것"],
-      goals: [{ t: "호스트 이름", ok: function (st) { return st.host === h; } }, { t: "IP·방식", ok: function (st) { var u = st.nm.ens160.up; return u["ipv4.method"] === "manual" && u["ipv4.addresses"] === ip + "/24"; } },
-        { t: "게이트웨이·DNS", ok: function (st) { var u = st.nm.ens160.up; return u["ipv4.gateway"] === gw && u["ipv4.dns"] === dns; } }],
+      goals: [{ t: "호스트 이름", ok: function (st) { return st.host === h; } }, { t: "IP·방식", ok: function (st) { var u = st.nm.ens160.cfg || st.nm.ens160.up; return u["ipv4.method"] === "manual" && u["ipv4.addresses"] === ip + "/24"; } },
+        { t: "게이트웨이·DNS", ok: function (st) { var u = st.nm.ens160.cfg || st.nm.ens160.up; return u["ipv4.gateway"] === gw && u["ipv4.dns"] === dns; } },
+        { t: "적용", ok: function (st) { var u = st.nm.ens160.up; return u["ipv4.method"] === "manual" && u["ipv4.addresses"] === ip + "/24" && u["ipv4.gateway"] === gw && u["ipv4.dns"] === dns; } }],
       model: ["hostnamectl set-hostname " + h, "nmcli con mod ens160 ipv4.addresses " + ip + "/24 ipv4.gateway " + gw + " ipv4.dns " + dns + " ipv4.method manual", "nmcli con up ens160"],
       alts: [["nmcli con mod ens160 ipv4.method manual ipv4.addresses " + ip + "/24", "nmcli con mod ens160 ipv4.gateway " + gw, "nmcli con mod ens160 ipv4.dns " + dns, "nmcli con up ens160", "nmcli general hostname " + h]],
       hint: "이름은 hostnamectl, 주소는 nmcli connection modify 로 바꾸고 connection up 으로 적용해요." };
@@ -95,7 +96,7 @@
     var host = r.pick(["content.example.com", "classroom.lab.example.com"]), pkg = r.pick(["httpd", "autofs"]), base = "http://" + host + "/rhel9/x86_64/dvd/";
     return { cond: ["BaseOS: " + base + "BaseOS", "AppStream: " + base + "AppStream", "두 저장소를 쓰도록 등록하고 " + pkg + " 를 설치", "설치한 서비스를 지금 켜고 부팅 때도 켜지게"],
       setup: function (st) { st.files["/etc/yum.repos.d/redhat.repo"] = []; },
-      goals: [{ t: "저장소 2개", ok: function (st) { return Q.reposOk(st); } }, { t: pkg + " 설치", ok: function (st) { return st.pkgs[pkg] === 1; } }, { t: "서비스 켬", ok: function (st) { return svcOn(st, pkg); } }],
+      goals: [{ t: "BaseOS", ok: function (st) { return Q.reposOk(st, "BaseOS"); } }, { t: "AppStream", ok: function (st) { return Q.reposOk(st, "AppStream"); } }, { t: pkg + " 설치", ok: function (st) { return st.pkgs[pkg] === 1; } }, { t: "서비스 켬", ok: function (st) { return svcOn(st, pkg); } }],
       model: ["dnf config-manager --add-repo " + base + "BaseOS", "dnf config-manager --add-repo " + base + "AppStream", "dnf install -y " + pkg, "systemctl enable --now " + pkg],
       alts: [["vi /etc/yum.repos.d/lab.repo", "[BaseOS]", "name=BaseOS", "baseurl=" + base + "BaseOS", "enabled=1", "gpgcheck=0", "[AppStream]", "name=AppStream", "baseurl=" + base + "AppStream", "enabled=1", "gpgcheck=0", ":wq", "dnf install -y " + pkg, "systemctl start " + pkg, "systemctl enable " + pkg]],
       hint: "dnf config-manager --add-repo 를 두 번, 그다음 설치하고 enable --now." };
@@ -128,7 +129,7 @@
       alts: [["useradd -G " + g + " -u " + uid + " " + u, "echo " + u + ":" + pw + " | chpasswd", "passwd -x " + days + " " + u]], hint: "useradd -u -G, passwd --stdin, chage -M" };
   });
   P(3, "scenario", "user-svc", "서비스 계정 만들기", function (r) {
-    var u = r.pick(["appsvc", "backup", "monitor", "builder"]), uid = r.int(800, 990), home = "/srv/" + u;
+    var u = r.pick(["appsvc", "backup", "monitor", "reporter"]), uid = r.int(800, 990), home = "/srv/" + u;
     return { cond: ["시스템 계정 " + u + " (UID " + uid + ")", "로그인 셸은 /sbin/nologin", "홈 폴더는 " + home, "설명(comment)은 'App Service'"],
       goals: [{ t: "UID", ok: function (st) { return st.users[u] && st.users[u].uid === uid; } }, { t: "셸", ok: function (st) { return st.users[u] && st.users[u].shell === "/sbin/nologin"; } }, { t: "홈", ok: function (st) { return st.users[u] && st.users[u].home === home && Q.isDir(st, home); } }, { t: "설명", ok: function (st) { return st.users[u] && st.users[u].comment === "App Service"; } }],
       model: ["useradd -u " + uid + " -s /sbin/nologin -d " + home + " -c 'App Service' " + u],
@@ -153,8 +154,8 @@
   P(4, "scenario", "team", "팀 계정 한 번에", function (r) {
     var g = r.pick(POOL.group), gid = r.int(3000, 3999), us = r.pickN(POOL.user, 3), pw = r.pick(POOL.pw);
     return { cond: ["그룹 " + g + " (GID " + gid + ")", us[0] + ", " + us[1] + " 은 " + g + " 를 보조 그룹으로", us[2] + " 은 대화형 셸 없음, " + g + " 아님", "세 사람 비밀번호 모두 " + pw],
-      goals: [{ t: "그룹", ok: function (st) { return st.groups[g] && st.groups[g].gid === gid; } }, { t: "보조 그룹", ok: function (st) { return [0, 1].every(function (i) { return st.users[us[i]] && st.users[us[i]].groups.indexOf(g) >= 0; }); } },
-        { t: us[2] + " 셸", ok: function (st) { var U = st.users[us[2]]; return U && U.shell === "/sbin/nologin" && U.groups.indexOf(g) < 0; } }, { t: "비밀번호", ok: function (st) { return us.every(function (u) { return stdPw(st, u, pw); }); } }],
+      goals: [{ t: "그룹", ok: function (st) { return st.groups[g] && st.groups[g].gid === gid; } }, { t: us[0] + " 그룹", ok: function (st) { return st.users[us[0]] && st.users[us[0]].groups.indexOf(g) >= 0; } }, { t: us[1] + " 그룹", ok: function (st) { return st.users[us[1]] && st.users[us[1]].groups.indexOf(g) >= 0; } },
+        { t: us[2] + " 셸", ok: function (st) { var U = st.users[us[2]]; return U && U.shell === "/sbin/nologin" && U.groups.indexOf(g) < 0; } }, ].concat(us.map(function (u) { return { t: u + " 비밀번호", ok: function (st) { return stdPw(st, u, pw); } }; })),   /* 사람마다 ✓ (v70) */
       model: ["groupadd -g " + gid + " " + g, "useradd -G " + g + " " + us[0], "useradd -G " + g + " " + us[1], "useradd -s /sbin/nologin " + us[2], "echo " + pw + " | passwd --stdin " + us[0], "echo " + pw + " | passwd --stdin " + us[1], "echo " + pw + " | passwd --stdin " + us[2]],
       alts: [["groupadd -g " + gid + " " + g, "useradd " + us[0], "useradd " + us[1], "useradd -s /sbin/nologin " + us[2], "usermod -aG " + g + " " + us[0], "gpasswd -a " + us[1] + " " + g, "echo " + us[0] + ":" + pw + " | chpasswd", "echo " + us[1] + ":" + pw + " | chpasswd", "echo " + us[2] + ":" + pw + " | chpasswd"]],
       hint: "groupadd -g 먼저, useradd -G 와 -s /sbin/nologin, 비밀번호는 passwd --stdin" };
@@ -187,14 +188,14 @@
     var g = r.pick(POOL.group), d = "/" + r.pick(["shared", "team", "common", "projects"]) + "/" + g;
     return { cond: [d + " 폴더를 만들 것", "그룹 소유자 " + g + ", 주인 root", g + " 만 읽기·쓰기·들어가기, 다른 사람은 아무것도 못 함", "안에 만든 파일은 자동으로 그룹이 " + g],
       setup: function (st) { st.groups[g] = { gid: 3300 }; },
-      goals: [{ t: "폴더", ok: function (st) { return Q.isDir(st, d); } }, { t: "그룹", ok: function (st) { var M = Q.meta(st, d); return M && M.g === g && M.o === "root"; } }, { t: "권한 770", ok: function (st) { var M = Q.meta(st, d); return M && /^2?770$/.test(M.m) && M.m.slice(-3) === "770"; } }, { t: "SetGID", ok: function (st) { var M = Q.meta(st, d); return M && M.m.length === 4 && /^[2367]/.test(M.m); } }],
+      goals: [{ t: "폴더", ok: function (st) { return Q.isDir(st, d); } }, { t: "그룹", ok: function (st) { var M = Q.meta(st, d); return M && M.g === g && M.o === "root"; } }, { t: "권한 770", ok: function (st) { var M = Q.meta(st, d); return M && M.g === g && /^2?770$/.test(M.m) && M.m.slice(-3) === "770"; } }, { t: "SetGID", ok: function (st) { var M = Q.meta(st, d); return M && M.g === g && M.m.length === 4 && /^[2367]/.test(M.m); } }],
       model: ["mkdir -p " + d, "chgrp " + g + " " + d, "chmod 2770 " + d], alts: [["mkdir -p " + d, "chown root:" + g + " " + d, "chmod 770 " + d, "chmod g+s " + d], ["mkdir -p -m 2770 " + d, "chown :" + g + " " + d]], hint: "그룹은 chgrp, 권한은 2770 (2 = SetGID)" };
   });
   P(5, "scenario", "acl", "한 사람만 더 쓰게 (ACL)", function (r) {
     var u = r.pick(POOL.user), u2 = r.pick(POOL.user.filter(function (x) { return x !== u; })), f = "/var/tmp/" + r.pick(["report.txt", "notes.cfg", "fstab.copy"]);
     return { cond: [f + " 은 root 소유, 그룹 root", u + " 는 읽기·쓰기 가능", u2 + " 는 읽기·쓰기·실행 모두 불가", "다른 사람은 읽기만"],
       setup: function (st) { [u, u2].forEach(function (x, i) { st.users[x] = { uid: 2400 + i, gid: x, groups: [], shell: "/bin/bash", pw: "x", home: "/home/" + x, max: 99999 }; st.groups[x] = { gid: 2400 + i }; }); st.paths["/var/tmp"] = { d: 1, o: "root", g: "root", m: "1777" }; st.paths[f] = { d: 0, o: "root", g: "root", m: "644" }; st.files[f] = ["…"]; },
-      goals: [{ t: u + " rw", ok: function (st) { var M = Q.meta(st, f); return M && M.acl && M.acl["user:" + u] === "rw-"; } }, { t: u2 + " ---", ok: function (st) { var M = Q.meta(st, f); return M && M.acl && M.acl["user:" + u2] === "---"; } }, { t: "다른 사람 r", ok: function (st) { var M = Q.meta(st, f); return M && M.m.slice(-1) === "4"; } }],
+      goals: [{ t: u + " rw", ok: function (st) { var M = Q.meta(st, f); return M && M.acl && M.acl["user:" + u] === "rw-" && M.m.slice(-1) === "4"; } }, { t: u2 + " ---", ok: function (st) { var M = Q.meta(st, f); return M && M.acl && M.acl["user:" + u2] === "---" && M.m.slice(-1) === "4"; } }],   /* "다른 사람은 읽기만"은 처음부터 맞으므로 따로 세지 않고 함께 지킴 (v71) */
       model: ["setfacl -m u:" + u + ":rw " + f, "setfacl -m u:" + u2 + ":- " + f], alts: [["setfacl -m u:" + u + ":rw-," + "u:" + u2 + ":--- " + f]], hint: "setfacl -m u:이름:권한 파일. 아무 권한 없음은 - 또는 ---" };
   });
   P(5, "trouble", "dir-write", "팀원이 파일을 못 만들어요", function (r) {
@@ -257,7 +258,7 @@
     return { cond: ["시간대 " + tz, "시간 서버 " + s + " 와 동기화 (설정 파일에 server 줄)", "chronyd 가 새 설정으로 돌고 부팅 때도 켜질 것"],
       setup: function (st) { st.svc.chronyd = { en: 0, act: 1 }; },
       goals: [{ t: "시간대", ok: function (st) { return st.tz === tz; } }, { t: "server 줄", ok: function (st) { return fileLines(st, "/etc/chrony.conf").some(function (l) { return new RegExp("^server " + s.replace(/\./g, "\\.") + "( |$)").test(l); }); } },
-        { t: "새 설정으로 재시작", ok: function (st) { return svcOn(st, "chronyd") && editedAfterStart(st, "chronyd", ["/etc/chrony.conf"]); } }],
+        { t: "새 설정으로 재시작", re: true, ok: function (st) { return svcOn(st, "chronyd") && editedAfterStart(st, "chronyd", ["/etc/chrony.conf"]); } }],
       model: ["timedatectl set-timezone " + tz, "echo 'server " + s + " iburst' >> /etc/chrony.conf", "systemctl restart chronyd", "systemctl enable chronyd"],
       alts: [["vi /etc/chrony.conf", "server " + s + " iburst", ":wq", "systemctl enable chronyd", "systemctl restart chronyd", "timedatectl set-timezone " + tz]], hint: "설정을 바꾼 뒤엔 restart. enable 은 따로" };
   });
@@ -266,7 +267,7 @@
     return { cond: ["chronyc sources 에 서버가 '^?' 로 나오고 시간이 맞지 않아요. 회사 시간 서버는 " + s + " 예요."],
       setup: function (st) { st.svc.chronyd = { en: 0, act: 0 }; st.files["/etc/chrony.conf"] = ["server " + s.replace(/\.com$/, ".con") + " iburst", "driftfile /var/lib/chrony/drift"]; },
       diag: ["systemctl status chronyd", "cat /etc/chrony.conf"],
-      goals: [{ t: "서버 이름 오타", ok: function (st) { var L = fileLines(st, "/etc/chrony.conf"); return L.some(function (l) { return l.split(" ")[1] === s; }) && !L.some(function (l) { return /\.con( |$)/.test(l); }); } }, { t: "chronyd 꺼짐", ok: function (st) { return svcOn(st, "chronyd") && editedAfterStart(st, "chronyd", ["/etc/chrony.conf"]); } }],
+      goals: [{ t: "서버 이름 오타", ok: function (st) { var L = fileLines(st, "/etc/chrony.conf"); return L.some(function (l) { return l.split(" ")[1] === s; }) && !L.some(function (l) { return /\.con( |$)/.test(l); }); } }, { t: "chronyd 꺼짐", re: true, ok: function (st) { return svcOn(st, "chronyd") && editedAfterStart(st, "chronyd", ["/etc/chrony.conf"]); } }],
       model: ["sed -i 's/^server .*/server " + s + " iburst/' /etc/chrony.conf", "systemctl enable --now chronyd"], alts: [["sed -i 's/example.con/example.com/' /etc/chrony.conf", "systemctl enable chronyd", "systemctl restart chronyd"]], hint: "설정 파일의 서버 이름 끝과 chronyd 상태를 보세요." };
   });
   P(7, "speed", "time-speed", "시간 설정 속도전", function (r) {
@@ -439,7 +440,7 @@
       setup: function (st) { st.pkgs.autofs = 0; delete st.svc.autofs; st.files["/etc/yum.repos.d/lab.repo"] = ["[BaseOS]", "baseurl=http://content.example.com/rhel9/BaseOS", "[AppStream]", "baseurl=http://content.example.com/rhel9/AppStream"]; },
       goals: [{ t: "설치", ok: function (st) { return st.pkgs.autofs === 1; } }, { t: "마스터", ok: function (st) { return fileLines(st, "/etc/auto.master").concat(fileLines(st, "/etc/auto.master.d/rhome.autofs")).some(function (l) { var f = l.split(" "); return f[0] === "/rhome" && f[1] && Q.exists(st, f[1]); }); } },
         { t: "맵", ok: function (st) { return Object.keys(st.files).some(function (fn) { return /^\/etc\/auto\./.test(fn) && fileLines(st, fn).some(function (l) { var f = l.split(" "); return f[0] === u && /(^|[-,])rw(,|$)/.test(f[1] || "") && f[2] === srv + ":/rhome/" + u; }); }); } },
-        { t: "autofs", ok: function (st) { return svcOn(st, "autofs") && editedAfterStart(st, "autofs", ["/etc/auto.master", "/etc/auto.rhome"]); } }],
+        { t: "autofs", re: true, ok: function (st) { return svcOn(st, "autofs") && editedAfterStart(st, "autofs", ["/etc/auto.master", "/etc/auto.rhome"]); } }],
       model: ["dnf install -y autofs", "echo '/rhome /etc/auto.rhome' >> /etc/auto.master", "echo '" + u + " -rw,sync " + srv + ":/rhome/" + u + "' > /etc/auto.rhome", "systemctl enable --now autofs"],
       alts: [["dnf install -y autofs", "vi /etc/auto.rhome", u + " -rw " + srv + ":/rhome/" + u, ":wq", "vi /etc/auto.master", "/rhome /etc/auto.rhome", ":wq", "systemctl enable autofs", "systemctl restart autofs"]], hint: "auto.master 에 '/rhome 맵파일', 맵에 '이름 -rw 서버:경로'" };
   });
@@ -448,14 +449,25 @@
     return { cond: [u + " 가 /rhome/" + u + " 에 들어가도 아무것도 안 보여요. 서버는 " + srv + ":/rhome/" + u + " 예요."],
       setup: function (st) { st.pkgs.autofs = 1; st.svc.autofs = { en: 0, act: 0 }; st.files["/etc/auto.master"].push("/rhome /etc/auto.rhome"); st.files["/etc/auto.rhome"] = [u + " -rw " + srv + ":/home/" + u]; st.paths["/etc/auto.rhome"] = { d: 0, o: "root", g: "root", m: "644" }; },
       diag: ["systemctl status autofs", "cat /etc/auto.rhome"],
-      goals: [{ t: "맵 경로", ok: function (st) { return fileLines(st, "/etc/auto.rhome").some(function (l) { return l.split(" ")[2] === srv + ":/rhome/" + u; }) && !fileLines(st, "/etc/auto.rhome").some(function (l) { return /:\/home\//.test(l); }); } }, { t: "autofs 꺼짐", ok: function (st) { return svcOn(st, "autofs") && editedAfterStart(st, "autofs", ["/etc/auto.rhome"]); } }],
+      goals: [{ t: "맵 경로", ok: function (st) { return fileLines(st, "/etc/auto.rhome").some(function (l) { return l.split(" ")[2] === srv + ":/rhome/" + u; }) && !fileLines(st, "/etc/auto.rhome").some(function (l) { return /:\/home\//.test(l); }); } }, { t: "autofs 꺼짐", re: true, ok: function (st) { return svcOn(st, "autofs") && editedAfterStart(st, "autofs", ["/etc/auto.rhome"]); } }],
       model: ["sed -i 's#:/home/" + u + "#:/rhome/" + u + "#' /etc/auto.rhome", "systemctl enable --now autofs"], alts: [["vi /etc/auto.rhome", u + " -rw " + srv + ":/rhome/" + u, ":wq", "systemctl enable autofs", "systemctl start autofs"]], hint: "맵 파일의 서버 경로와 autofs 상태" };
   });
+  /* 마스터(auto.master, auto.master.d/*.autofs)에서 dir 을 맡은 줄 → { from: 그 파일, map: 맵 파일 } */
+  function autoMap(st, dir) {
+    var hit = null;
+    Object.keys(st.files).filter(function (f) { return f === "/etc/auto.master" || /^\/etc\/auto\.master\.d\/[^\/]+\.autofs$/.test(f); }).forEach(function (f) {
+      fileLines(st, f).forEach(function (l) { var w = l.split(" "); if (w[0].replace(/(.)\/$/, "$1") === dir && /^(file:)?\/etc\//.test(w[1] || "")) hit = { from: f, map: w[1].replace(/^file:/, "") }; });
+    });
+    return hit;
+  }
+  function wildLine(st, fn, srv) { return fileLines(st, fn).some(function (l) { var f = l.split(" "); return f[0] === "*" && f[f.length - 1] === srv + ":/exports/&" && (f.length === 2 || (f.length === 3 && f[1][0] === "-" && !/\bro\b/.test(f[1]))); }); }
   P(12, "speed", "autofs-wild", "와일드카드 맵 속도전", function (r) {
     var srv = r.pick(["nfs.lab.example.com", "materials.example.com"]);
     return { time: 45, cond: ["/shares 아래 모든 이름(*)을 " + srv + ":/exports/& 로 자동 마운트하고 autofs 재시작"],
       setup: function (st) { st.pkgs.autofs = 1; st.svc.autofs = { en: 1, act: 1 }; },
-      goals: [{ t: "마스터", ok: function (st) { return fileLines(st, "/etc/auto.master").some(function (l) { return /^\/shares \/etc\/auto\.\w+$/.test(l); }); } }, { t: "맵", ok: function (st) { return Object.keys(st.files).some(function (fn) { return fileLines(st, fn).some(function (l) { var f = l.split(" "); return f[0] === "*" && f[2] === srv + ":/exports/&"; }); }); } }, { t: "재시작", ok: function (st) { return svcOn(st, "autofs") && editedAfterStart(st, "autofs", ["/etc/auto.master", "/etc/auto.shares"]); } }],
+      /* 재시작은 마스터가 가리키는 맵에 * 줄까지 쓴 다음에만 셈 (전에는 처음부터 맞은 것으로 세서 맵 줄의 ✓ 가 안 보였음, v71) */
+      goals: [{ t: "마스터", ok: function (st) { return !!autoMap(st, "/shares"); } }, { t: "맵", ok: function (st) { return Object.keys(st.files).some(function (fn) { return wildLine(st, fn, srv); }); } },
+        { t: "재시작", re: true, ok: function (st) { var m = autoMap(st, "/shares"); return !!m && wildLine(st, m.map, srv) && svcOn(st, "autofs") && editedAfterStart(st, "autofs", [m.from, m.map]); } }],
       model: ["echo '/shares /etc/auto.shares' >> /etc/auto.master", "echo '* -rw " + srv + ":/exports/&' > /etc/auto.shares", "systemctl restart autofs"], hint: "* 와 & 짝" };
   });
 
@@ -463,7 +475,7 @@
   P(13, "config", "sudo-group", "sudoers.d 한 줄", function (r) {
     var g = r.pick(POOL.group), np = r.next() < 0.5;
     return { file: "visudo -f /etc/sudoers.d/" + g, cond: ["그룹 " + g + " 이 모든 명령을 " + (np ? "비밀번호 없이" : "자기 비밀번호로") + " sudo 로 (1줄)"], pre: [],
-      expect: [["%" + g, "ALL=(ALL)", np ? ["NOPASSWD:ALL"] : ["ALL"]]], norm: function (l) { return l.replace(/\s*=\s*/, "=").replace(/=\(ALL\s*:\s*ALL\)/, "=(ALL)").replace(/NOPASSWD:\s*/, "NOPASSWD:"); },
+      expect: [["%" + g, "ALL=(ALL)", np ? ["NOPASSWD:ALL"] : ["ALL"]]], norm: function (l) { return l.replace(/\s*=\s*/, "=").replace(/=\(ALL\s*:\s*ALL\)/, "=(ALL)").replace(/(\)\s*\w+:)\s+/, "$1"); },
       model: ["%" + g + "  ALL=(ALL)  " + (np ? "NOPASSWD: ALL" : "ALL")], hint: "%그룹 ALL=(ALL) " + (np ? "NOPASSWD: ALL" : "ALL") };
   });
   P(13, "config", "sudo-cmd", "명령 하나만 허용", function (r) {
@@ -476,7 +488,7 @@
     var g = r.pick(POOL.group), us = r.pickN(POOL.user, 2);
     return { cond: ["그룹 " + g + " 를 만들고 " + us.join(", ") + " 을 보조 그룹으로 (계정은 이미 있음)", g + " 는 비밀번호 없이 모든 sudo 명령", "설정은 /etc/sudoers.d/ 아래 파일로"],
       setup: function (st) { us.forEach(function (u, i) { st.users[u] = { uid: 2800 + i, gid: u, groups: [], shell: "/bin/bash", pw: "x", home: "/home/" + u, max: 99999 }; st.groups[u] = { gid: 2800 + i }; }); },
-      goals: [{ t: "그룹·사용자", ok: function (st) { return st.groups[g] && us.every(function (u) { return st.users[u].groups.indexOf(g) >= 0; }); } },
+      goals: [{ t: "그룹", ok: function (st) { return !!st.groups[g]; } }, { t: us[0], ok: function (st) { return st.users[us[0]].groups.indexOf(g) >= 0; } }, { t: us[1], ok: function (st) { return st.users[us[1]].groups.indexOf(g) >= 0; } },
         { t: "sudoers.d", ok: function (st) { return Object.keys(st.files).some(function (f) { return /^\/etc\/sudoers\.d\//.test(f) && Q.sudoOk(st.files[f]) && fileLines(st, f).some(function (l) { return new RegExp("^%" + g + " ALL ?= ?\\(ALL(:ALL)?\\) NOPASSWD: ?ALL$").test(l); }); }); } }],
       model: ["groupadd " + g, "usermod -aG " + g + " " + us[0], "usermod -aG " + g + " " + us[1], "echo '%" + g + " ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/" + g],
       alts: [["groupadd " + g, "gpasswd -a " + us[0] + " " + g, "gpasswd -a " + us[1] + " " + g, "visudo -f /etc/sudoers.d/" + g, "%" + g + " ALL=(ALL) NOPASSWD: ALL", ":wq"]], hint: "%그룹 ALL=(ALL) NOPASSWD: ALL" };
@@ -493,18 +505,19 @@
   function ctUser(st, u) { st.users[u] = { uid: 2900, gid: u, groups: [], shell: "/bin/bash", pw: "x", home: "/home/" + u, max: 99999 }; st.groups[u] = { gid: 2900 }; st.paths["/home/" + u] = { d: 1, o: u, g: u, m: "700" }; }
   P(14, "scenario", "ct-build", "이미지 만들기", function (r) {
     var u = r.pick(["contsvc", "builder", "podi", "runner"]), img = r.pick(["webapp", "monitor", "report", "txt2pdf"]), url = "http://" + r.pick(["content.example.com/containers", "materials.example.com/build", "repo.lab.example.com/files"]) + "/Containerfile";
+    function made(st) { return !!(st.podman.images[u] || {})["localhost/" + img]; }
     return { cond: [u + " 사용자로 작업", url + " 을 받아서", "이름이 " + img + " 인 이미지를 만들 것"],
-      setup: function (st) { ctUser(st, u); },
-      goals: [{ t: "이미지", ok: function (st) { return !!(st.podman.images[u] || {})["localhost/" + img]; } }],
+      setup: function (st) { ctUser(st, u); st.web = url; },   /* 이 주소만 받아짐 (v73) */
+      goals: [{ t: u + " 로 작업", ok: function (st) { return st.who === u || made(st); } }, { t: "파일 받기", ok: function (st) { return !!Object.keys(st.got || {}).length || made(st); } }, { t: "이미지", ok: made }],
       model: ["ssh " + u + "@localhost", "wget " + url, "podman build -t " + img + " ."], alts: [["su - " + u, "curl -O " + url, "podman build -t " + img + " -f Containerfile"]], hint: "root 가 아니라 그 사용자로. podman build -t 이름 ." };
   });
   P(14, "scenario", "ct-service", "컨테이너를 서비스로", function (r) {
     var u = r.pick(["contsvc", "runner", "podi"]), img = r.pick(["webapp", "monitor", "report"]), name = r.pick(["web1", "watch1", "monitor1"]), src = "/home/" + u + "/" + r.pick(["in", "data"]);
-    return { cond: [u + " 사용자로, 이미 있는 이미지 " + img + " 로 컨테이너 " + name + " 실행", "호스트 " + src + " 를 컨테이너 /opt/in 에 연결 (SELinux 라벨 :Z)", "사용자 systemd 서비스로 만들어 부팅 때 자동 시작 (로그인 안 해도)"],
+    return { cond: [u + " 사용자로, 이미 있는 이미지 " + img + " 로 컨테이너 " + name + " 실행", "호스트 " + src + " 를 새로 만들어 컨테이너 /opt/in 에 연결 (SELinux 라벨 :Z)", "사용자 systemd 서비스로 만들어 부팅 때 자동 시작 (로그인 안 해도)"],
       setup: function (st) { ctUser(st, u); st.podman.images[u] = {}; st.podman.images[u]["localhost/" + img] = 1; },
-      goals: [{ t: "컨테이너", ok: function (st) { var C = (st.podman.ctr[u] || {})[name]; return C && C.vols.some(function (v) { return v === src + ":/opt/in:Z"; }); } }, { t: "서비스", ok: function (st) { var U = (st.podman.units[u] || {})["container-" + name]; return U && U.en && U.act; } }, { t: "linger", ok: function (st) { return st.podman.linger[u]; } }],
-      model: ["ssh " + u + "@localhost", "mkdir " + src, "podman run -d --name " + name + " -v " + src + ":/opt/in:Z " + img, "podman generate systemd --name " + name + " --files --new", "systemctl --user daemon-reload", "systemctl --user enable --now container-" + name, "loginctl enable-linger"],
-      hint: "-v 원본:대상:Z, generate systemd --files --new, systemctl --user enable --now, loginctl enable-linger" };
+      goals: [{ t: "컨테이너", ok: function (st) { return !!(st.podman.ctr[u] || {})[name]; } }, { t: "폴더 연결", ok: function (st) { var C = (st.podman.ctr[u] || {})[name]; return C && C.vols.some(function (v) { var q = v.split(":"); return q[0] === src && q[1] === "/opt/in" && (q[2] || "").split(",").indexOf("Z") >= 0; }); } }, { t: "서비스", ok: function (st) { var U = (st.podman.units[u] || {})["container-" + name]; return U && U.en && U.act; } }, { t: "linger", ok: function (st) { return st.podman.linger[u]; } }],
+      model: ["ssh " + u + "@localhost", "mkdir " + src, "podman run -d --name " + name + " -v " + src + ":/opt/in:Z " + img, "mkdir -p ~/.config/systemd/user", "cd ~/.config/systemd/user", "podman generate systemd --name " + name + " --files --new", "systemctl --user daemon-reload", "systemctl --user enable --now container-" + name, "loginctl enable-linger"],
+      hint: "-v 원본:대상:Z, ~/.config/systemd/user 에서 generate systemd --files --new, systemctl --user enable --now, loginctl enable-linger" };
   });
   P(14, "trouble", "ct-boot", "재부팅하면 컨테이너가 안 떠요", function (r) {
     var u = r.pick(["contsvc", "runner", "podi"]), name = r.pick(["web1", "watch1", "report1"]);
@@ -560,9 +573,9 @@
     var v = lvmVals(r), dev = "/dev/" + v.d + "1", lp = lvPath(v.vg, v.lv);
     return { cond: ["/dev/" + v.d + " 에 " + (v.part / 1024) + "GiB 파티션을 만들 것", "VG " + v.vg + " (PE " + v.pe + "M) 생성", "LV " + v.lv + " 를 " + v.ext + " PE 로 만들 것", v.fs + " 로 만들고 " + v.dir + " 에 영구 마운트"],
       setup: function (st) { disk(st, v.d, 5120, [v.part]); },
-      goals: [{ t: "VG·PE", ok: function (st) { return st.vg[v.vg] && st.vg[v.vg].pe === v.pe && st.vg[v.vg].pvs.indexOf(dev) >= 0; } }, { t: "LV 크기", ok: function (st) { return st.lv[lp] && st.lv[lp].size === v.ext * v.pe; } }, { t: "파일 시스템", ok: function (st) { return st.fs[lp] && st.fs[lp].type === v.fs; } }, { t: "영구 마운트", ok: function (st) { return persistMount(st, v.dir, lp, v.fs); } }],
+      goals: [{ t: "파티션", ok: function (st) { return st.disks[v.d].parts.some(function (p) { return p.n === 1 && Math.abs(p.size - v.part) <= 8; }); } }, { t: "VG·PE", ok: function (st) { return st.vg[v.vg] && st.vg[v.vg].pe === v.pe && st.vg[v.vg].pvs.indexOf(dev) >= 0; } }, { t: "LV 크기", ok: function (st) { return st.lv[lp] && st.lv[lp].size === v.ext * v.pe; } }, { t: "파일 시스템", ok: function (st) { return st.fs[lp] && st.fs[lp].type === v.fs; } }, { t: "영구 마운트", ok: function (st) { return persistMount(st, v.dir, lp, v.fs); } }],
       model: ["fdisk /dev/" + v.d, "pvcreate " + dev, "vgcreate -s " + v.pe + "M " + v.vg + " " + dev, "lvcreate -l " + v.ext + " -n " + v.lv + " " + v.vg, "mkfs." + v.fs + " " + lp, "mkdir -p " + v.dir, "echo '" + lp + " " + v.dir + " " + v.fs + " defaults 0 0' >> /etc/fstab", "mount -a"],
-      alts: [["parted -s /dev/" + v.d + " mkpart primary 1MiB " + (v.part + 1) + "MiB", "vgcreate -s " + v.pe + "M " + v.vg + " " + dev, "lvcreate -n " + v.lv + " -l " + v.ext + " " + v.vg, "mkfs -t " + v.fs + " /dev/mapper/" + v.vg + "-" + v.lv, "mkdir " + v.dir, "vi /etc/fstab", "/dev/mapper/" + v.vg + "-" + v.lv + " " + v.dir + " " + v.fs + " defaults 0 0", ":wq", "mount -a"]],
+      alts: [["parted -s /dev/" + v.d + " mklabel gpt mkpart primary 1MiB " + (v.part + 1) + "MiB", "vgcreate -s " + v.pe + "M " + v.vg + " " + dev, "lvcreate -n " + v.lv + " -l " + v.ext + " " + v.vg, "mkfs -t " + v.fs + " /dev/mapper/" + v.vg + "-" + v.lv, "mkdir " + v.dir, "vi /etc/fstab", "/dev/mapper/" + v.vg + "-" + v.lv + " " + v.dir + " " + v.fs + " defaults 0 0", ":wq", "mount -a"]],
       hint: "fdisk → pvcreate → vgcreate -s → lvcreate -l → mkfs → mkdir → fstab → mount -a" };
   });
   P(16, "config", "fstab-uuid", "fstab 한 줄 통째로", function (r) {
@@ -575,9 +588,9 @@
     return { cond: [lp + " 를 " + v.dir + " 에 영구 마운트했다는데, mount -a 가 실패하고 재부팅 뒤에도 안 붙어요."],
       setup: function (st) { disk(st, v.d, 5120); st.disks[v.d].parts.push({ n: 1, size: 2048 }); st.pv["/dev/" + v.d + "1"] = v.vg; st.vg[v.vg] = { pe: 4, pvs: ["/dev/" + v.d + "1"] }; st.lv[lp] = { size: 800 }; st.fs[lp] = { type: v.fs, size: 800 }; st.files["/etc/fstab"].push(lp + "  " + v.dir + "  " + (v.fs === "xfs" ? "ext4" : "xfs") + "  defaults 0 0"); },
       diag: ["mount -a", "blkid " + lp],
-      goals: [{ t: "fstab 형식", ok: function (st) { return fstabHas(st, v.dir, lp, v.fs) && !Q.fstab(st).some(function (f) { return f.dir === v.dir && f.type !== v.fs; }); } }, { t: "마운트 지점 없음", ok: function (st) { return persistMount(st, v.dir, lp, v.fs); } }],
-      model: ["sed -i 's# " + (v.fs === "xfs" ? "ext4" : "xfs") + " # " + v.fs + " #' /etc/fstab", "mkdir -p " + v.dir, "mount -a"],
-      alts: [["vi /etc/fstab", lp + " " + v.dir + " " + v.fs + " defaults 0 0", ":wq", "mkdir " + v.dir, "mount -a"]], hint: "mount -a 오류 두 가지: 형식 칸, 마운트 지점 폴더. 같은 마운트 지점 줄을 다시 쓰면 고쳐져요." };
+      goals: [{ t: "fstab 형식", ok: function (st) { return fstabHas(st, v.dir, lp, v.fs) && !Q.fstab(st).some(function (f) { return f.dir === v.dir && f.type !== v.fs; }); } }, { t: "마운트 지점 없음", ok: function (st) { return Q.isDir(st, v.dir); } }, { t: "마운트", final: true, ok: function (st) { return persistMount(st, v.dir, lp, v.fs); } }],
+      model: ["sed -i '/" + v.dir.replace(/\//g, "\\/") + "/s/ " + (v.fs === "xfs" ? "ext4" : "xfs") + " / " + v.fs + " /' /etc/fstab", "mkdir -p " + v.dir, "mount -a"],   /* 그 줄만 고침: 전체를 바꾸면 / 와 /boot 줄까지 바뀜 (v72) */
+      alts: [["vi /etc/fstab", lp + " " + v.dir + " " + v.fs + " defaults 0 0", ":wq", "mkdir " + v.dir, "mount -a"]], hint: "mount -a 오류 두 가지: 형식 칸, 마운트 지점 폴더. fstab 은 그 줄만 고치세요. / 와 /boot 줄이 바뀌면 부팅이 안 돼요." };
   });
   P(16, "speed", "lvm-speed", "LVM 세 줄 속도전", function (r) {
     var v = lvmVals(r), dev = "/dev/" + v.d;
@@ -600,7 +613,7 @@
     var v = lvmVals(r), from = r.pick([200, 300, 400]), to = from + r.pick([200, 300, 400]), lp;
     return { cond: ["마운트된 " + v.dir + " (" + v.fs + ") 의 LV " + v.vg + "/" + v.lv + " 를 " + to + "MiB 로 (앞뒤 20MiB 까지 인정)", "파일 시스템도 같이 늘어나야 해요"],
       setup: function (st) { lp = lvmReady(st, v, from, true); },
-      goals: [{ t: "LV 크기", ok: function (st) { var s = st.lv[lvPath(v.vg, v.lv)].size; return s >= to - 20 && s <= to + 20; } }, { t: "파일 시스템", ok: function (st) { var L = lvPath(v.vg, v.lv); return st.fs[L].size === st.lv[L].size; } }],
+      goals: [{ t: "LV 크기", ok: function (st) { var s = st.lv[lvPath(v.vg, v.lv)].size; return s >= to - 20 && s <= to + 20; } }, { t: "파일 시스템", ok: function (st) { var L = lvPath(v.vg, v.lv); return st.lv[L].size > from && st.fs[L].size === st.lv[L].size; } }],
       model: ["lvextend -r -L " + to + "M " + lvPath(v.vg, v.lv)],
       alts: [["lvextend -L +" + (to - from) + "M /dev/mapper/" + v.vg + "-" + v.lv, v.fs === "xfs" ? "xfs_growfs " + v.dir : "resize2fs " + lvPath(v.vg, v.lv)]], hint: "lvextend -r 로 한 번에, 아니면 xfs_growfs / resize2fs" };
   });
@@ -609,7 +622,7 @@
     return { cond: [v.dir + " 를 +1G 늘리려는데 'Insufficient free space' 래요. 새 디스크 /dev/" + nd + " 를 쓸 수 있어요. 늘린 뒤 df 에도 보여야 해요."],
       setup: function (st) { lp = lvmReady(st, v, 1020, true); disk(st, nd, 2048); },
       diag: ["vgs", "lsblk"],
-      goals: [{ t: "VG 공간 부족", ok: function (st) { return st.vg[v.vg].pvs.length >= 2 && st.lv[lvPath(v.vg, v.lv)].size >= 1020 + 1024; } }, { t: "파일 시스템", ok: function (st) { var L = lvPath(v.vg, v.lv); return st.fs[L].size === st.lv[L].size; } }],
+      goals: [{ t: "VG 공간 부족", ok: function (st) { return st.vg[v.vg].pvs.length >= 2; } }, { t: "LV·파일 시스템", ok: function (st) { var L = lvPath(v.vg, v.lv); return st.lv[L].size >= 1020 + 1024 && st.fs[L].size === st.lv[L].size; } }],
       model: ["pvcreate /dev/" + nd, "vgextend " + v.vg + " /dev/" + nd, "lvextend -r -L +1G " + lvPath(v.vg, v.lv)], alts: [["vgextend " + v.vg + " /dev/" + nd, "lvextend -L +1024M " + lvPath(v.vg, v.lv), v.fs === "xfs" ? "xfs_growfs " + v.dir : "resize2fs " + lvPath(v.vg, v.lv)]], hint: "vgs 의 VFree 를 보세요. pvcreate → vgextend → lvextend -r" };
   });
   P(17, "speed", "grow-speed", "늘리기 속도전", function (r) {
@@ -663,7 +676,7 @@
       setup: function (st) { disk(st, d, 4096, [s]); },
       goals: [{ t: "스왑 형식", ok: function (st) { return st.fs[dev] && st.fs[dev].type === "swap" && st.fs[dev].size === s; } }, { t: "켜짐", ok: function (st) { return !!st.swaps[dev] && !!st.swaps["/dev/rhel/swap"]; } }, { t: "fstab", ok: function (st) { return Q.fstab(st).some(function (f) { return f.cdev === dev && f.type === "swap"; }); } }],
       model: ["fdisk /dev/" + d, "mkswap " + dev, "echo 'UUID=" + Q.uuidOf(dev) + " none swap defaults 0 0' >> /etc/fstab", "swapon -a"],
-      alts: [["parted -s /dev/" + d + " mkpart primary linux-swap 1MiB " + (s + 1) + "MiB", "mkswap " + dev, "swapon " + dev, "vi /etc/fstab", dev + " swap swap defaults 0 0", ":wq"]], hint: "fdisk → mkswap → fstab (형식 swap) → swapon -a" };
+      alts: [["parted -s /dev/" + d + " mklabel gpt mkpart primary linux-swap 1MiB " + (s + 1) + "MiB", "mkswap " + dev, "swapon " + dev, "vi /etc/fstab", dev + " swap swap defaults 0 0", ":wq"]], hint: "fdisk → mkswap → fstab (형식 swap) → swapon -a" };
   });
   P(19, "config", "fstab-swap", "스왑 fstab 줄", function (r) {
     var d = r.pick(POOL.disk), u = Q.uuidOf("/dev/" + d + "2");
@@ -723,6 +736,24 @@
       model: ["vi /etc/systemd/system/" + nm + ".timer", "[Timer]", "OnCalendar=" + cal, "[Install]", "WantedBy=timers.target", ":wq", "systemctl daemon-reload", "systemctl enable --now " + nm + ".timer"], hint: "[Timer] OnCalendar=, [Install] WantedBy=timers.target, daemon-reload 후 enable --now" , timer: nm };
   });
 
+  /* ═════ 대마왕전 마지막 문제 (v70): 늘 이 시나리오, 값만 바뀜. 레슨 세트에는 안 나옴 ═════ */
+  var KING = { n: 16, type: "scenario", id: "king-final", title: "꺼진 마을 서버 되살리기", king: true, make: function (r) {
+    var d = r.pick(POOL.disk), dev = "/dev/" + d, vg = "castlevg", lv = "helmet", lp = lvPath(vg, lv), dir = "/srv/helmet", g = "guards", pe = r.pick([8, 16]), ext = r.pick([40, 50, 60, 70]), fs = r.pick(["xfs", "ext4"]);
+    return { king: true, cond: [dev + " 전체를 PV 로 써서 VG " + vg + " (PE " + pe + "M) 를 만들 것", "LV " + lv + " 를 " + ext + " PE 로 만들고 " + fs + " 로 포맷", dir + " 에 마운트하고 재부팅 뒤에도 유지", "그룹 " + g + " 를 만들고 " + dir + " 의 그룹을 " + g + " 로, 권한은 2770", "웹 서버 httpd 를 지금 켜고 부팅 때도 켜지게"],
+      setup: function (st) { disk(st, d, 5120); st.pkgs.httpd = 1; st.svc.httpd = { en: 0, act: 0 }; },
+      goals: [{ t: "VG·PE", ok: function (st) { return st.vg[vg] && st.vg[vg].pe === pe && st.vg[vg].pvs.indexOf(dev) >= 0; } }, { t: "LV 크기", ok: function (st) { return st.lv[lp] && st.lv[lp].size === ext * pe; } }, { t: "파일 시스템", ok: function (st) { return st.fs[lp] && st.fs[lp].type === fs; } },
+        { t: "영구 마운트", ok: function (st) { return persistMount(st, dir, lp, fs); } }, { t: "그룹", ok: function (st) { return !!st.groups[g]; } }, { t: "공유 폴더", ok: function (st) { var M = Q.meta(st, dir); return st.mounts[dir] === lp && M && M.g === g && String(M.m) === "2770"; } }, { t: "웹 서버", ok: function (st) { return svcOn(st, "httpd"); } }],
+      model: ["pvcreate " + dev, "vgcreate -s " + pe + "M " + vg + " " + dev, "lvcreate -l " + ext + " -n " + lv + " " + vg, "mkfs." + fs + " " + lp, "mkdir -p " + dir, "echo '" + lp + " " + dir + " " + fs + " defaults 0 0' >> /etc/fstab", "mount -a", "groupadd " + g, "chgrp " + g + " " + dir, "chmod 2770 " + dir, "systemctl enable --now httpd"],
+      alts: [["groupadd " + g, "vgcreate " + vg + " " + dev + " -s " + pe + "M", "lvcreate -n " + lv + " -l " + ext + " " + vg, "mkfs -t " + fs + " " + lp, "mkdir " + dir, "vi /etc/fstab", lp + " " + dir + " " + fs + " defaults 0 0", ":wq", "mount " + dir, "chown :" + g + " " + dir, "chmod 2770 " + dir, "systemctl enable httpd", "systemctl start httpd"]],
+      hint: "디스크 → VG → LV → 파일 시스템 → fstab → 그룹과 권한 → 서비스 순서로" };
+  } };
+  function find(id) { return id === KING.id ? KING : BANK.filter(function (p) { return p.id === id; })[0] || null; }
+  /* 속도전 제한 시간 (v70): 칠 글자 수를 함께 봄. 휴대폰(손가락)은 최소 두 배 */
+  function speedTime(x, touch) {
+    var n = x.model.join("").length, up = function (v) { return Math.ceil(v / 5) * 5; };
+    return touch ? Math.max(x.time * 2, up(n * 0.6)) : Math.max(x.time, up(n * 0.25));
+  }
+
   /* ───── 인스턴스 만들기 ───── */
   var TYPE = {
     scenario: { tag: "🎯 실전 시나리오", sub: "조건을 읽고, 처음부터 끝까지 혼자 해내세요", xp: 40 },
@@ -730,9 +761,23 @@
     trouble: { tag: "🚨 장애 해결", sub: "무엇이 잘못됐는지 찾아서 고치세요", xp: 40 },
     speed: { tag: "⚡ 기억 속도전", sub: "시간 안에, 보기 없이 전부 쓰세요", xp: 30 }
   };
+  /* 영어 낱말·숫자 뒤의 조사: 읽는 소리의 받침에 맞춤 (helmet 을, kim 은, sdb1 을, PE 로, v71) */
+  function batchim(w) {   /* 0 없음, 1 있음, 2 ㄹ */
+    if (/\d[KMGT]$/.test(w)) return 0;
+    var s = w.split(/[^A-Za-z0-9]+/).pop(), c = s.slice(-1);
+    if (/\d/.test(c)) return "178".indexOf(c) >= 0 ? 2 : "036".indexOf(c) >= 0 ? 1 : 0;
+    if (s.length === 1 || (/^[A-Z]+$/.test(s) && !/^(BACKUP|SWAP)$/.test(s))) return /[LR]/i.test(c) ? 2 : /[MN]/i.test(c) ? 1 : 0;
+    s = s.toLowerCase();
+    return /(l|ile|ble)$/.test(s) ? 2 : /(m|n|ng|ap|app|up|ep|ip|op|eb|et|at|it|ag|ack|^park)$/.test(s) ? 1 : 0;
+  }
+  var JO = { "을": ["를", "을"], "를": ["를", "을"], "은": ["는", "은"], "는": ["는", "은"], "이": ["가", "이"], "가": ["가", "이"], "와": ["와", "과"], "과": ["와", "과"], "로": ["로", "으로"], "으로": ["로", "으로"] };
+  function josaFix(t) {
+    return String(t || "").replace(/([A-Za-z0-9_\/.:%&*-]*[A-Za-z0-9])(['"]?)( ?)(으로|로|를|을|가|이|은|는|와|과)(?=[\s,.)·]|$)/g, function (all, w, q, sp, j) { var b = batchim(w); return w + q + sp + JO[j][b === 2 && /로$/.test(j) ? 0 : b ? 1 : 0]; });
+  }
   function inst(p, seed) {
     var r = rng(seed), x = p.make(r);
     x.id = p.id; x.n = p.n; x.type = p.type; x.title = p.title; x.seed = seed;
+    x.cond = x.cond.map(josaFix); x.hint = josaFix(x.hint);
     x.tag = TYPE[p.type].tag; x.sub = TYPE[p.type].sub;
     return x;
   }
@@ -747,13 +792,82 @@
   }
   /* 한 줄 실행 + 기록 (systemd 타이머 유닛 파일이 생기면 서비스로 등록) */
   function exec(x, st, line) {
-    var res = SIM.run(st, line);
+    var hs0 = JSON.stringify(Q.hurtFstab(st)), all0 = goalsMet(x, st).every(Boolean), res = SIM.run(st, line);
+    if (res.soft) res.out = String(res.out).replace(/^안내:.*$/gm, josaFix);   /* 폴더·파일 이름 뒤 조사 (v76) */
     if (!st.ed) st.hist += "\n" + line;
     if (st.timerUnit && st.files["/etc/systemd/system/" + st.timerUnit] && !st.svc[st.timerUnit.replace(/\.service$/, "")]) st.svc[st.timerUnit] = { en: 0, act: 0 };
+    var hurt = st.ed ? [] : Q.hurtFstab(st);
+    /* 새로 망가뜨렸을 때와, 다른 조건이 모두 맞은 순간에만 알림. cat 같은 조회마다 되풀이하지 않음 (v73) */
+    if (hurt.length && (JSON.stringify(hurt) !== hs0 || (!all0 && goalsMet(x, st).every(Boolean)))) res.warn = "⚠ /etc/fstab 의 다른 줄(" + hurt.map(function (f) { return f.dir === "none" ? "스왑" : f.dir; }).join(", ") + ")도 바뀌었어요. 실제 서버라면 재부팅이 안 돼요. 아래 줄로 되돌려야 통과해요 (vi, sed 모두 돼요):\n" + hurt.map(function (f) { return f.raw.replace(/\s+/g, " "); }).join("\n");
     return res;
   }
+  /* 조건 줄마다 어느 채점 항목이 맞아야 ✓ 인지 (v72). 없으면 줄이 하나일 땐 전부, 줄 수와 항목 수가 같으면 순서대로. 빈 줄([])은 설명이거나 지키기만 하면 되는 조건 */
+  var LINES = {
+    "h4-team": [[0], [1, 2], [3], [4, 5, 6]], "h5-acl": [[], [0], [1], []], "h6-cron-speed": [[], [0], [1], [2]], "h8-tar-make": [[1], [0]], "h12-autofs-setup": [[0, 1, 2], [2], [3]],
+    "h13-sudo-admins": [[0, 1, 2], [3], [3]], "h14-ct-service": [[0], [1], [2, 3]], "h15-rd-break": [[], [0, 1], [2], [3, 4]], "h16-lvm-full": [[0], [1], [2], [3, 4]],
+    "h19-swap-part": [[0], [1, 2], []], "h19-swap-lv": [[0], [1, 2]], "h20-timer": [[0], [0], [1]], "king-final": [[0], [1, 2], [3], [4, 5], [6]]
+  };
+  function lineMap(x) {
+    if (x.type !== "scenario" && x.type !== "speed") return null;
+    if (LINES[x.id]) return LINES[x.id];
+    var all = x.goals.map(function (g, i) { return i; });
+    return x.cond.length === 1 ? [all] : x.cond.length === all.length ? all.map(function (i) { return [i]; }) : null;
+  }
+  /* 조건 줄마다 { n: 맞은 항목, all: 모두 } */
+  function lines(x, met) { var m = lineMap(x); return m && m.map(function (l) { return { n: l.filter(function (i) { return met[i]; }).length, all: l.length }; }); }
+  /* 핵심 명령 묶음 (v72): 한 보스전 안에서 같은 묶음은 한 번만. 대마왕의 마지막 문제와 겹치는 묶음도 앞에서 뺌 */
+  var KITS = {
+    "h1-net-static": "nmcli", "h1-net-down": "nmcli", "h1-net-speed": "nmcli", "h1-hosts": "hosts", "h2-repo-file": "repofile", "h2-repo-broken": "repofile", "h2-repo-install": "addrepo", "h2-repo-speed": "addrepo",
+    "h3-user-speed": "useradd", "h3-user-svc": "useradd", "h3-user-login": "login", "h3-login-defs": "defs", "h4-team": "group", "h4-lost-group": "group", "h4-group-speed": "group", "h4-user-expire": "expire",
+    "h5-shared-dir": "perm", "h5-dir-write": "perm", "h5-perm-speed": "perm", "h5-acl": "acl", "h6-cron-line": "cron", "h6-cron-user": "cron", "h6-cron-speed": "cron", "h6-cron-dead": "cronfix",
+    "h7-chrony": "chrony", "h7-ntp-sync": "chrony", "h7-ntp-off": "ntpfix", "h7-time-speed": "timedate", "h8-tar-make": "tarmake", "h8-tar-speed": "tarmake", "h8-tar-extract": "tarx", "h8-tar-wrong": "tarfix",
+    "h9-find-copy": "findcp", "h9-find-size": "find", "h9-find-speed": "find", "h9-find-suid": "find", "h10-grep-save": "grep", "h10-grep-user": "grep", "h10-grep-clean": "grepv", "h10-grep-speed": "grep grepv",
+    "h11-web-boot": "webon", "h11-web-port": "port webon", "h11-web-403": "fcontext", "h11-selinux-speed": "port", "h11-httpd-conf": "httpdconf", "h12-automap": "autofs", "h12-autofs-setup": "autofs", "h12-autofs-fail": "autofs", "h12-autofs-wild": "autofs",
+    "h13-sudo-group": "sudo", "h13-sudo-cmd": "sudocmd", "h13-sudo-admins": "sudo", "h13-sudo-speed": "sudo", "h14-ct-build": "build", "h14-ct-service": "container", "h14-ct-boot": "container", "h14-containerfile": "containerfile",
+    "h15-rd-break": "rescue", "h15-rd-speed": "rescue", "h15-rd-half": "rescue", "h15-boot-target": "target", "h16-lvm-full": "lvm fstab", "h16-fstab-uuid": "fstab", "h16-lvm-noboot": "fstabfix", "h16-lvm-speed": "lvm",
+    "h17-lv-grow": "grow", "h17-vg-full": "grow lvm", "h17-grow-speed": "grow", "h17-lv-fs-only": "growfs", "h18-vfat-lv": "lvm fstab", "h18-fstab-vfat": "fstab", "h18-label-mount": "mkfs fstab", "h18-fs-speed": "mkfs",
+    "h19-swap-part": "swap fstab", "h19-fstab-swap": "swap fstab", "h19-swap-off": "swap fstabfix", "h19-swap-lv": "swap lvm fstab", "h20-tuned-speed": "tuned nice", "h20-tuned-off": "tuned", "h20-renice": "nice", "h20-tuned-unit": "unit", "h20-timer": "timer",
+    "king-final": "lvm fstab fstabfix mkfs perm webon groupadd"
+  };
+  /* v73: 위 표에 더해, 조건·모범 답안·다른 풀이에 실제로 나오는 명령에서 저절로 뽑음. 문제를 고치면 묶음도 따라 바뀜 */
+  var CMDS = [["groupadd", /^groupadd\b/], ["webon", /^systemctl .*\b(enable|start)\b.*\bhttpd\b/], ["useradd", /^useradd\b/], ["perm", /^(chmod [0-7]{4}|chmod g\+|chgrp)\b/], ["lvm", /^(pvcreate|vgcreate|lvcreate|vgextend)\b/], ["mkfs", /^mkfs\b/], ["grow", /^lvextend\b/],
+    ["fstab", />> ?\/etc\/fstab/], ["swap", /^mkswap\b/], ["port", /^semanage port\b/], ["fcontext", /^semanage fcontext\b/], ["sudo", />> ?\/etc\/sudoers|> ?\/etc\/sudoers\.d/], ["nmcli", /^nmcli\b/], ["acl", /^setfacl\b/],
+    ["timedate", /^timedatectl\b/], ["tarx", /^tar -?x/], ["find", /^find\b/], ["addrepo", /^dnf config-manager\b/], ["tuned", /^tuned-adm\b/], ["nice", /^(re)?nice\b/], ["container", /^podman (run|generate)\b/], ["build", /^podman build\b/], ["autofs", /\/etc\/auto\./], ["rescue", /^chroot\b/]];
+  var KC = {};
+  function kits(id) {
+    if (KC[id]) return KC[id];
+    var o = {}, p = find(id); (KITS[id] || "").split(" ").forEach(function (k) { if (k) o[k] = 1; });
+    if (p && p.type !== "config") for (var s = 1; s < 40; s++) { var x = inst(p, s * 101); [x.model].concat(x.alts || []).forEach(function (q) { q.forEach(function (l) { CMDS.forEach(function (c) { if (c[1].test(l)) o[c[0]] = 1; }); }); }); }
+    return KC[id] = Object.keys(o);
+  }
+  /* 조회 명령: 틀려도 하트를 잃지 않고, 결과 아래 메모도 붙이지 않음 (app.js 와 같이 씀) */
+  var READ = /^(cat|ls|ll|grep|head|tail|less|more|lsblk|blkid|df|findmnt|free|id|getent|ip|vgs|pvs|lvs|vgdisplay|lvdisplay|pvdisplay|getenforce|sestatus|getsebool|getfacl|stat|file|chronyc|ps|pgrep|top|journalctl|which|rpm|hostname|pwd|whoami|date|wc|sort|find|tar t|tar -t)\b|^systemctl( --user)? (status|is-|list|get-default|cat)|^(tuned-adm (active|recommend|list))|^nmcli (con|connection|c)( show|\s*$)|^swapon (--show|-s)|^passwd -S|^chage -l|^crontab (-u \S+ )?-l|^crontab -l|^firewall-cmd .*--(list|get|query|state)|^semanage \w+ -l|^podman (ps|images|logs|inspect)|^loginctl show|^mount -a$|^mount$|^timedatectl( status| list-timezones)?$|^hostnamectl( status)?$|^(parted|sfdisk) .*\b(print|-l)$|^parted -l|^[fg]disk -l|^dnf (repolist|list|info|search)|^visudo -c|^sed (?!(.*\s)?(-\w*i|--in-place))/;
+  function reads(line) { return READ.test(String(line).trim().replace(/^sudo\s+/, "")); }
+  /* 명령 뒤에 붙일 회색 메모 (v72). 기준은 하나: 상태가 바뀌었나. 조회 명령·오류·편집 중·새 조건을 맞춘 명령에는 안 붙음 */
+  function note(x, st, line, r, g0, g1, changed) {
+    if (st.ed || r.soft) return "";
+    /* 시스템 줄을 망가뜨린 명령에는 경고만, 엉뚱한 폴더에 만든 유닛 파일은 이미 안내함 (v75) */
+    if (r.warn && changed || /에 있는 파일만 찾아요/.test(r.out || "")) return "";
+    var down = x.goals.filter(function (g, i) { return g0[i] && !g1[i]; }), l = String(line).trim().replace(/^sudo\s+/, "");
+    if (down.length && /^podman (rm|stop)\b/.test(l)) return Object.keys(st.files).some(function (f) { return /\/\.config\/systemd\/user\/[^/]+\.service$/.test(f) && /podman run /.test(st.files[f].join("\n")); }) ? "컨테이너를 정리했어요 · 서비스를 켜면 새로 만들어져요" : "컨테이너를 정리했어요 · 다시 만들어야 해요";
+    if (down.length) return down.some(function (g) { return g.re; }) ? "설정을 바꿔서 앞에서 맞춘 조건이 풀렸어요. 서비스를 다시 시작해야 새 설정이 적용돼요." : "앞에서 맞춘 조건이 풀렸어요" + (x.type === "trouble" ? "" : ": " + down.map(function (g) { return g.t; }).join(", "));
+    if (r.err || g1.some(function (g, i) { return g && !g0[i]; }) || g1.every(Boolean)) return "";
+    if (/^hostname\s+[^-]/.test(l)) return "지금만 바뀌었어요 · 재부팅하면 사라져요";
+    if (!changed && /^systemctl( --user)? daemon-reload\b/.test(l)) return "유닛 파일을 다시 읽었어요";   /* 꼭 필요했던 경우에만 나중에 ✓ (v76) */
+    if (changed || /^(partprobe|udevadm)\b/.test(l)) return "반영됨 · 다음 단계 필요";
+    return reads(l) || /^(:q!?|clear|exit|logout)$|^cd\b/.test(l) ? "" : "변화 없음";
+  }
+  /* 앞에서 '반영됨'이던 명령이 지금 맞은 조건에 꼭 필요했나 (v73): 그 명령만 빼고 처음부터 다시 돌려 봐서, 새로 맞은 조건이 하나라도 안 맞으면 도운 것.
+     blocks = [[명령 줄…]…] (vi 는 :wq 까지 한 묶음), k = 확인할 묶음, now = 방금 새로 맞은 조건 번호 */
+  function helped(x, blocks, k, now) {
+    var st = start(x);
+    blocks.forEach(function (b, i) { if (i !== k) b.forEach(function (l) { exec(x, st, l); }); });
+    var g = goalsMet(x, st); return now.some(function (i) { return !g[i]; });
+  }
   function goalsMet(x, st) { return x.goals.map(function (g) { try { return !!g.ok(st); } catch (e) { return false; } }); }
-  function solved(x, st) { return goalsMet(x, st).every(Boolean); }
+  /* 상태가 바뀌었는지 비교할 글자 (기록·자동으로 만든 파일은 빼고, v71) */
+  function sig(st) { return JSON.stringify(st, function (k, v) { return /^(hist|last|vf|tick|mtime|edited|reloaded|tmpHost|cwd|cwdOld)$/.test(k) || ((k === "/etc/passwd" || k === "/etc/group") && st.vf && st.vf[k]) ? undefined : v; }); }
+  function solved(x, st) { return goalsMet(x, st).every(Boolean) && !Q.hurtFstab(st).length; }   /* 시스템의 fstab 줄이 망가졌으면 통과 못 함 (v72) */
   /* 모범 답안을 처음부터 돌려 보기 (verify 용) */
   function runAll(x, lines) {
     var st = start(x), errs = [];
@@ -778,19 +892,61 @@
     }
     return { fields: res, extra: f.length > spec.length, toks: f };
   }
+  /* 틀린 칸에서 어디가 틀렸는지 (v74): [맞은 앞, 틀린 낱말, 맞은 뒤]. 낱말 경계(공백 / = . : , ")까지 넓힘 */
+  function wrongPart(got, want) {
+    var g = String(got || ""), w = String(want || ""), a = 0, b = 0, B = /[\s\/=.:,"\[\]()]/;
+    while (a < g.length && a < w.length && g[a] === w[a]) a++;
+    while (b < g.length - a && b < w.length - a && g[g.length - 1 - b] === w[w.length - 1 - b]) b++;
+    while (a > 0 && !B.test(g[a - 1])) a--;
+    function cut(s) { return b < s.length && B.test(s[s.length - b - 1]); }   /* 뒤쪽 낱말이 양쪽에서 똑같이 시작하면 맞은 것 */
+    while (b > 0 && !B.test(g[g.length - b]) && !(cut(g) && cut(w))) b--;
+    if (a >= g.length - b) return ["", g, ""];
+    if (!g.slice(a, g.length - b).trim()) while (a > 0 && !B.test(g[a - 1])) a--;   /* 빈칸만 틀렸으면 앞 낱말까지 */
+    return [g.slice(0, a), g.slice(a, g.length - b), g.slice(g.length - b)];
+  }
+  /* 채점한 줄을 [{t, bad}] 로: 칸 수가 맞으면 칸마다, 안 맞으면 처음 틀린 칸부터 뒤를 통째로 견줘서 맞게 쓴 칸은 안 칠함 (v75) */
+  function marks0(r) {
+    var T = r.toks || [], W = r.wants || [], out = [];
+    function put(t, bad) { if (t) out.push({ t: t, bad: bad }); }
+    function diff(g, w) { var p = wrongPart(g, w); put(p[0]); put(p[1], true); put(p[2]); }
+    if (T.length === r.fields.length) { T.forEach(function (t, i) { if (r.fields[i] !== false) put(t); else diff(t, W[i]); put(" "); }); return out; }
+    var k = 0; while (k < T.length && r.fields[k]) k++;
+    put(T.slice(0, k).join(" ") + (k ? " " : ""));
+    var g = T.slice(k).join(" "), w = W.slice(k).join(" ");
+    if (!g) return out;
+    if (w && (w.slice(-g.length - 1) === " " + g || w.slice(0, g.length + 1) === g + " ")) put(g); else if (!w) put(g, true); else diff(g, w);
+    return out;
+  }
+  /* 채점할 때 정리한 글자(marks0)의 색을 친 그대로의 줄(r.got)에 옮김: 빈칸까지 원래대로 (v76) */
+  function marks(r) {
+    var M = marks0(r), raw = String(r.got || ""), bare = function (s) { return s.replace(/\s+/g, ""); }, on = [], out = [], i, k = 0;
+    if (!raw) return M;
+    if (bare(raw) === bare(M.map(function (m) { return m.t; }).join(""))) {
+      var f = []; M.forEach(function (m) { for (var j = 0; j < bare(m.t).length; j++) f.push(!!m.bad); });
+      for (i = 0; i < raw.length; i++) on[i] = /\s/.test(raw[i]) ? null : f[k++];
+      for (i = 0; i < raw.length; i++) if (on[i] === null) { var n = i; while (n < raw.length && on[n] === null) n++; on[i] = !!(on[i - 1] && on[n]); }
+    } else {
+      for (i = 0; i < M.length; i++) if (M[i].bad) { var w = M[i].t.trim(), at = raw.indexOf(w, k); if (!w || at < 0) return M; for (var q = at; q < at + w.length; q++) on[q] = true; k = at + w.length; }
+    }
+    for (i = 0; i < raw.length; i++) { var b = !!on[i], l = out[out.length - 1]; if (l && !!l.bad === b) l.t += raw[i]; else out.push(b ? { t: raw[i], bad: true } : { t: raw[i] }); }
+    return out;
+  }
   function judgeConfig(x, lines) {
     var user = lines.map(function (l) { return String(l).trim(); }).filter(function (l) { return l && !(l[0] === "#" && !x.expect.some(function (e) { return typeof e[0] === "string" && e[0][0] === "#"; })); });
-    var used = {}, rows = [];
+    /* 줄 짝짓기 (v74): 딱 맞는 줄 먼저, 그다음 키(첫 칸, fstab 은 마운트 지점)가 같은 줄, 나머지는 가장 비슷한 줄끼리 */
+    var used = {}, rows = [], pairs = [], ki = x.file === "/etc/fstab" ? 1 : 0;
     x.expect.forEach(function (spec, k) {
-      var best = -1, bs = -1, bj = null;
       user.forEach(function (u, i) {
-        if (used[i]) return;
-        var j = judgeLine(x, spec, u), sc = j.fields.filter(Boolean).length - (j.extra ? 0.5 : 0);
-        if (sc > bs) { bs = sc; best = i; bj = j; }
+        var j = judgeLine(x, spec, u), n = j.fields.filter(Boolean).length - (j.extra ? 0.5 : 0), full = j.fields.every(Boolean) && !j.extra;
+        if (n > 0) pairs.push({ k: k, i: i, j: j, full: full, sc: (full ? 1000 : 0) + (spec.length > 1 && j.fields[ki] ? 100 : 0) + n });
       });
-      if (best >= 0 && bs > 0) { used[best] = 1; rows.push({ want: x.model[k], got: user[best], toks: bj.toks, fields: bj.fields, extra: bj.extra, ok: bj.fields.every(Boolean) && !bj.extra }); }
-      else rows.push({ want: x.model[k], got: "", fields: spec.map(function () { return false; }), ok: false });
     });
+    pairs.sort(function (a, b) { return b.sc - a.sc || a.k - b.k || a.i - b.i; }).forEach(function (q) {
+      if (used[q.i] || rows[q.k]) return;
+      used[q.i] = 1; rows[q.k] = { want: x.model[q.k], got: user[q.i], toks: q.j.toks, fields: q.j.fields, extra: q.j.extra, ok: q.full };
+      if (!q.full) rows[q.k].wants = judgeLine(x, x.expect[q.k], x.model[q.k]).toks;
+    });
+    x.expect.forEach(function (spec, k) { if (!rows[k]) rows[k] = { want: x.model[k], got: "", fields: spec.map(function () { return false; }), ok: false }; });
     var extra = user.filter(function (u, i) { return !used[i]; });
     return { ok: rows.every(function (r) { return r.ok; }) && !extra.length, rows: rows, extra: extra };
   }
@@ -805,10 +961,10 @@
     r.shuffle(all).forEach(function (p) { if (out.length < k && out.indexOf(p) < 0) out.push(p); });
     return r.shuffle(out).map(function (p, i) { return inst(p, (seed * 31 + i * 7919 + 17) >>> 0); });
   }
-  function titleOf(id) { var p = BANK.filter(function (x) { return x.id === id; })[0]; return p ? p.title : id; }
+  function titleOf(id) { var p = find(id); return p ? p.title : id; }
   function skeleton(line) { return String(line).split(" ").map(function (w, i) { return i === 0 || /^-/.test(w) || /^[|>]+$/.test(w) || /^:/.test(w) ? w : w.replace(/[^\/=.:,@{}\\;|>'"\[\]()%*#-]/g, "_"); }).join(" "); }
 
-  var HB = { BANK: BANK, TYPE: TYPE, rng: rng, inst: inst, start: start, exec: exec, goalsMet: goalsMet, solved: solved, runAll: runAll, judgeConfig: judgeConfig, judgeLine: judgeLine, forLesson: forLesson, pickSet: pickSet, titleOf: titleOf, skeleton: skeleton };
+  var HB = { BANK: BANK, KING: KING, find: find, speedTime: speedTime, TYPE: TYPE, rng: rng, inst: inst, start: start, exec: exec, goalsMet: goalsMet, helped: helped, hurt: Q.hurtFstab, lines: lines, lineMap: lineMap, kits: kits, KITS: KITS, reads: reads, note: note, sig: sig, josaFix: josaFix, solved: solved, runAll: runAll, judgeConfig: judgeConfig, wrongPart: wrongPart, marks: marks, judgeLine: judgeLine, forLesson: forLesson, pickSet: pickSet, titleOf: titleOf, skeleton: skeleton };
   if (typeof module !== "undefined" && module.exports) module.exports = HB;
   else root.HB = HB;
 })(this);

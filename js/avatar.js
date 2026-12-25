@@ -1,7 +1,7 @@
 /* 아바타 (v19, 통그림 교체 방식): 몸 위에 아이템을 겹치지 않고, 상황에 맞는 전신 그림 한 장을 보여 줌.
-   - 클리어 장비: 얻은 장비 개수 n 과 정확히 같은 그림 hero.gear<n>. 없으면 n 보다 작은 개수 중 가장 가까운 그림 (큰 개수 그림은 절대 안 씀). 엔딩 뒤엔 hero.king.
+   - 클리어 장비: 얻은 장비 개수 n 과 정확히 같은 그림 hero.gear<n>. 없으면 n 보다 작은 개수 중 가장 가까운 그림 (큰 개수 그림은 절대 안 씀). 엔딩 뒤엔 <캐릭터>.king (v50: 팽순·꽥꽥도. 그 그림이 없으면 장비 모습).
    - 특별 아바타 (v23): 한 벌짜리 옷. 한 번에 하나만 입고, 입으면 그 옷의 전신 그림 hero.cos.<id> 한 장. 벗으면 장비 모습.
-   - 상자: 여는 순간 뽑음. 일반·황금은 등급 확률대로 모든 옷 중에서, 히든·선물은 늘 아직 없는 옷. 중복 → 하드 XP + 조각. */
+   - 상자: 여는 순간 뽑음. 일반·황금은 등급 확률대로 모든 옷 중에서, 히든·선물은 늘 아직 없는 옷. 중복 → 조각 (모두 모은 뒤엔 하드 XP). */
 (function (root) {
   "use strict";
 
@@ -11,6 +11,17 @@
      그것도 없으면 장비 없는 기본 팽수(hero.avatar.base, hero.stage1). 새 그림은 assets/raw/hero.gear<n>.png 를 넣고 tools/cutout.py 만 돌리면 바로 쓰임 */
   var HERO_GEAR_MAX = 8, HERO_GEAR_BARE = ["hero.avatar.base", "hero.stage1"];
   var KING = "hero.king";
+  /* 캐릭터 (v45): 하드 모드를 켠 동안 팽순·꽥꽥으로 바꿀 수 있음. 그림 이름은 <pre>.gear<n>, <pre>.cos.<옷 id>.
+     팽순·꽥꽥은 그 캐릭터 그림만 씀 (팽수 그림이 섞이면 안 됨). 아직 안 그린 장비 단계는 그 캐릭터의 더 낮은 단계, 안 그린 옷은 '준비 중'으로 잠금.
+     엔딩 뒤 왕 모습 (v50): 팽수 금왕관 hero.king, 팽순 여왕 왕관 crush.king, 꽥꽥 깃털 투구 friend.king */
+  var CHARS = [{ id: "hero", name: "팽수" }, { id: "crush", name: "팽순" }, { id: "friend", name: "꽥꽥" }];
+  /* 캐릭터마다 입는 옷 (v45): 꽥꽥 = FRIEND_ONLY + 공용, 팽순 = CRUSH_ONLY + 공용, 팽수는 전부. 둘 다에 없는 옷이 공용.
+     화면의 옷 이름에는 이 구분을 쓰지 않음 */
+  var FRIEND_ONLY = ["overalls", "army", "suit", "school", "rider", "emperor-coat", "pirate", "santa-suit", "seol-dorong", "aurora-knight", "joseon-general"];
+  var CRUSH_ONLY = ["flower-dress", "check-skirt", "denim-dress", "tweed-set", "ballet-dress", "tennis", "witch-dress", "party-dress", "mermaid", "santa-dress", "skating-dress", "air-frill", "seol-gaksi", "galaxy-queen", "cherry-fairy"];
+  function wears(it, ch) { ch = chOf(ch); var id = it && it.id; return !!id && (ch === "hero" || (ch === "friend" ? CRUSH_ONLY : FRIEND_ONLY).indexOf(id) < 0); }
+  function kingOf(ch) { return chOf(ch) + ".king"; }
+  function chOf(ch) { return ch === "crush" || ch === "friend" ? ch : "hero"; }
 
   /* ───── 등급 · 상자 ───── */
   var TIERS = [
@@ -25,8 +36,8 @@
      w = 등급 확률 (천분율, 일반/고급/희귀/영웅/전설, 합 1000). 바꾸려면 여기만. 확률 보기 창도 이 값을 그대로 보여 줌 */
   var BOXES = {
     normal: { name: "일반 상자", emoji: "🎁", color: "#3d8bfd", w: [550, 280, 120, 40, 10] },
-    gold: { name: "황금 상자", emoji: "💛", color: "#e0a100", w: [300, 330, 230, 110, 30] },
-    hidden: { name: "히든 상자", emoji: "🌟", newOnly: true, color: "#7b3fe4", w: [0, 300, 380, 230, 90] },
+    gold: { name: "황금 상자", emoji: "💛", color: "#e0a100", w: [0, 470, 330, 160, 40] },
+    hidden: { name: "히든 상자", emoji: "🌟", newOnly: true, color: "#7b3fe4", least: 2, w: [0, 0, 550, 320, 130] }   /* 희귀 이상만 (v74). 희귀 이상을 다 모았으면 남은 옷 */,
     gift: { name: "크리스마스 선물", emoji: "🎄", newOnly: true, color: "#c92a2a" },
     bok: { name: "새해 복주머니", emoji: "🧧", newOnly: true, color: "#d6336c" }
   };
@@ -65,10 +76,14 @@
     I("suit", "정장", "adv", "🤵"),
     I("tweed-set", "트위드 세트", "adv", "🧥"),
     I("ballet-dress", "발레복", "adv", "🩰"),
+    I("school", "학교 교복", "adv", "🎒"),
+    I("tennis", "테니스룩", "adv", "🎾"),
     I("rider", "가죽 재킷", "rare", "🏍️"),
     I("emperor-coat", "황제펭귄 신사", "rare", "🐧"),
     I("witch-dress", "꼬마 마녀", "rare", "🧙"),
     I("party-dress", "파티 드레스", "rare", "💃"),
+    I("pirate", "해적 선장", "rare", "🏴‍☠️"),
+    I("mermaid", "인어 공주", "rare", "🧜"),
     I("snowboard", "스노우보드 세트", "hero", "🏂"),
     I("santa-suit", "산타 복장", "hero", "🎅"),
     I("santa-dress", "산타 원피스", "hero", "🤶"),
@@ -109,7 +124,7 @@
     return null;
   }
   /* ───── 저장 상태 ───── */
-  function fresh() { return { own: {}, cur: "", boxes: [], lessonBox: {}, examBox: {}, day: "", dayN: 0, dayBox: "", dayFirst: "", dayRev: "", giftYear: 0, gotGift: {}, seenNew: {}, dupShards: 0 }; }
+  function fresh() { return { own: {}, cur: "", boxes: [], lessonBox: {}, examBox: {}, day: "", dayN: 0, dayLs: [], dayBox: "", dayFirst: "", dayRev: "", giftYear: 0, gotGift: {}, seenNew: {}, dupShards: 0, ch: "hero" }; }
   function norm(a) {
     var f = fresh();
     if (!a || typeof a !== "object") return f;
@@ -144,8 +159,9 @@
   function tierOrder(ti) { var o = [ti]; for (var k = ti - 1; k >= 0; k--) o.push(k); for (k = ti + 1; k < TIERS.length; k++) o.push(k); return o; }
   /* 아직 없는 아이템 하나 (상자·룰렛 같이 씀): 등급을 먼저 정하고 그 안에서 고르게.
      그 등급을 다 모았으면 한 단계씩 낮은 등급, 그래도 없으면 높은 등급 순서 */
-  function pickNew(av, w, rnd) {
+  function pickNew(av, w, rnd, least) {
     var miss = missing(av), rolled = pickTier(w, rnd), order = tierOrder(rolled), c = [];
+    if (least) order = order.filter(function (t) { return t >= least; }).concat(order.filter(function (t) { return t < least; }));   /* 히든: 희귀 이상이 하나라도 남았으면 그중에서 */
     for (var i = 0; i < order.length && !c.length; i++) c = miss.filter(function (it) { return TI[it.tier] === order[i]; });
     return { item: anyW(c, rnd), rolled: rolled };
   }
@@ -153,7 +169,7 @@
   function draw(av, box, rnd) {
     rnd = rnd || Math.random;
     var w = BOXES[box].w;
-    if (BOXES[box].newOnly && missing(av).length) return pickNew(av, w, rnd).item;
+    if (BOXES[box].newOnly && missing(av).length) return pickNew(av, w, rnd, BOXES[box].least).item;
     var t = pickTier(w, rnd); return anyW(pool().filter(function (it) { return TI[it.tier] === t; }), rnd);
   }
   /* 상자를 받음. 결과는 열 때 정함 (미리 정하면 여러 상자에 같은 '새 아이템'이 겹쳐 들어감) */
@@ -175,14 +191,14 @@
   }
   function gain(av, it) { av.own[it.id] = 1; av.seenNew[it.id] = 1; }
   /* 상자 열기: 여는 순간 뽑아서 av 에 반영 (app.js 가 화면에 보여 주기 전에 바로 저장 → 새로고침으로 다시 뽑을 수 없음).
-     새 아이템이면 옷장에, 이미 있으면 하드 XP + 중복 조각 1개. 모두 모은 뒤엔 조각 없이 점수만 */
+     새 아이템이면 옷장에, 이미 있으면 중복 조각 1개 (점수 없음). 모두 모은 뒤엔 조각 없이 하드 점수만 */
   function open(av, i, rnd) {
     var b = av.boxes.splice(i, 1)[0];
     if (!b) return null;
     var left = setLeft(av, b), it = left.length ? BY[any(left, rnd || Math.random)] : draw(av, b.k, rnd), dup = !!av.own[it.id], allDone = dup && !missing(av).length, t = TIERS[TI[it.tier]];
     if (!dup) gain(av, it);
     else if (!allDone) av.dupShards = (av.dupShards || 0) + 1;
-    return { box: b, item: it, tier: t, dup: dup, xp: dup ? t.dup : 0, shard: dup && !allDone ? 1 : 0, allDone: allDone };
+    return { box: b, item: it, tier: t, dup: dup, xp: dup && allDone ? t.dup : 0, shard: dup && !allDone ? 1 : 0, allDone: allDone };
   }
   /* ───── 행운 룰렛 (v19): 중복 조각 ROULETTE_COST 개 → 아직 없는 아이템 하나 ─────
      등급은 ROULETTE_W (합 1000), 나머지는 상자와 같은 규칙 (pickNew).
@@ -204,20 +220,21 @@
     if (!BY[id] || !av.own[id]) return false;
     av.cur = av.cur === id ? "" : id; return !!av.cur;
   }
-  function picOf(it) { return "hero.cos." + it.id; }
+  function picOf(it, ch) { return chOf(ch) + ".cos." + it.id; }
 
   /* 상자 받는 조건 (app.js 가 부름).
      레슨: 레슨 하나당 일반 상자 평생 1번 (최대 LESSON_BOX_MAX = 20). 첫 시도가 아니어도, 다시 하기든 몇 번째든
      그 레슨을 1개 이하로 틀리고 처음 끝낸 순간 "first".
-     매일 (하루 1번씩, v34): 첫 레슨·최종 평가 "day1", 레슨·최종 평가 3개 "day", 복습 한 번 "rev"(reviewCheck) → 일반 상자 */
+     매일 (하루 1번씩, v34): 첫 레슨·최종 평가 "day1", 서로 다른 레슨·최종 평가 3개 "day" (v57), 복습 한 번 "rev"(reviewCheck) → 일반 상자 */
   var LESSON_BOX_MAX = 20;
   function gotLessonBox(av, n) { var lb = av.lessonBox[n]; return lb === 1 || !!(lb && typeof lb === "object" && lb.c > 0); }
   function lessonBoxCount(av) { return Object.keys(av.lessonBox).filter(function (k) { return k.charAt(0) !== "u" && gotLessonBox(av, k); }).length; }
   function lessonCheck(av, n, wrong, today) {
     var got = [];
     if (typeof n === "number" && wrong <= 1 && !gotLessonBox(av, n) && lessonBoxCount(av) < LESSON_BOX_MAX) { av.lessonBox[n] = 1; got.push("first"); }
-    if (av.day !== today) { av.day = today; av.dayN = 0; }
-    av.dayN++;
+    if (av.day !== today) { av.day = today; av.dayN = 0; av.dayLs = []; }
+    /* v57: "레슨 3개" 는 오늘 끝낸 서로 다른 레슨·평가만 (같은 레슨을 다시 끝내도 1개로 봄) */
+    if (av.dayLs.indexOf(String(n)) < 0) { av.dayLs.push(String(n)); av.dayN++; }
     if (av.dayFirst !== today) { av.dayFirst = today; got.push("day1"); }
     if (av.dayN >= 3 && av.dayBox !== today) { av.dayBox = today; got.push("day"); }
     return got;
@@ -259,17 +276,26 @@
     var off = []; for (var k = i + 1; k <= show; k++) off.push(k);
     return { show: i - 1, off: off };
   }
-  function stageOf(n) {
-    n = Math.max(0, Math.min(HERO_GEAR_MAX, n | 0));
-    var fb = []; for (var k = n - 1; k >= 0; k--) fb.push("hero.gear" + k);
-    return { n: n, img: "hero.gear" + n, fb: fb.concat(HERO_GEAR_BARE) };
+  function stageOf(n, ch) {
+    n = Math.max(0, Math.min(HERO_GEAR_MAX, n | 0)); ch = chOf(ch);
+    var fb = []; for (var k = n - 1; k >= 0; k--) fb.push(ch + ".gear" + k);
+    return { n: n, img: ch + ".gear" + n, fb: ch === "hero" ? fb.concat(HERO_GEAR_BARE) : fb };
+  }
+  /* 고를 수 있는 캐릭터: 기본 그림(gear0)이 있어야 함. 옷은 그 캐릭터 그림이 있어야 입힘 */
+  function charReady(A, ch) { ch = chOf(ch); return ch === "hero" || !!srcOf(A, ch + ".gear0"); }
+  function cosReady(A, it, ch) { return chOf(ch) === "hero" || wears(it, ch) && !!srcOf(A, picOf(it, ch)); }
+  /* 그린 장비 단계 수 (0~8), 그린 옷 수 */
+  function charArt(A, ch) {
+    var g = 0; for (var k = 0; k <= HERO_GEAR_MAX; k++) if (srcOf(A, chOf(ch) + ".gear" + k)) g = k;
+    var mine = ITEMS.filter(function (it) { return wears(it, ch); });
+    return { gear: g, cos: mine.filter(function (it) { return srcOf(A, picOf(it, ch)); }).length, of: mine.length };
   }
   /* 지금 보여 줄 그림: { src, key }. 특별 아바타를 입었으면 그 전신 그림 한 장, 그 그림이 없으면 장비 모습 (verify 가 빠진 그림을 막음) */
   function look(A, opt) {
-    var st = stageOf(opt.n || 0), keys = (opt.king ? [KING] : []).concat([st.img], st.fb), base = null, key = null;
+    var ch = chOf(opt.ch), st = stageOf(opt.n || 0, ch), keys = (opt.king ? [kingOf(ch)] : []).concat([st.img], st.fb), base = null, key = null;
     for (var i = 0; i < keys.length && !base; i++) if (srcOf(A, keys[i])) { base = srcOf(A, keys[i]); key = keys[i]; }
-    var it = opt.cur && BY[opt.cur], pk = it && picOf(it);
-    if (pk && srcOf(A, pk)) return { src: srcOf(A, pk), key: pk };
+    var it = opt.cur && BY[opt.cur], pk = it && picOf(it, ch);
+    if (pk && wears(it, ch) && srcOf(A, pk)) return { src: srcOf(A, pk), key: pk };
     return { src: base, key: key };
   }
   function el(opt) {
@@ -278,12 +304,12 @@
     box.className = "avatar" + (opt.cls ? " " + opt.cls : "");
     box.style.setProperty("--av", (opt.size || 200) + "px");
     box.setAttribute("role", "img");
-    var im = doc.createElement("img"); im.className = "av-base"; im.alt = ""; if (/^hero\.cos\./.test(L.key || "")) im.className += " av-fit"; if (L.src) im.src = L.src;
+    var im = doc.createElement("img"); im.className = "av-base"; im.alt = ""; if (/^(hero|crush|friend)\.cos\./.test(L.key || "")) im.className += " av-fit"; if (L.src) im.src = L.src;
     box.appendChild(im);
     return box;
   }
 
-  var AV = { HERO_GEAR_MAX: HERO_GEAR_MAX, gearClamp: gearClamp, gearTap: gearTap, KING: KING, TIERS: TIERS, TI: TI, BOXES: BOXES, EVENTS: EVENTS, bannerText: bannerText, joinSet: joinSet, joinGive: joinGive,
+  var AV = { CHARS: CHARS, wears: wears, FRIEND_ONLY: FRIEND_ONLY, CRUSH_ONLY: CRUSH_ONLY, chOf: chOf, kingOf: kingOf, charReady: charReady, cosReady: cosReady, charArt: charArt, HERO_GEAR_MAX: HERO_GEAR_MAX, gearClamp: gearClamp, gearTap: gearTap, KING: KING, TIERS: TIERS, TI: TI, BOXES: BOXES, EVENTS: EVENTS, bannerText: bannerText, joinSet: joinSet, joinGive: joinGive,
     ITEMS: ITEMS, GONE: GONE, BY: BY, isOpen: isOpen, setNow: function (d) { NOW = d; },
     md: md, eventOn: eventOn, fresh: fresh, norm: norm, draw: draw, give: give, open: open, count: count, wear: wear, picOf: picOf, dupRange: dupRange,
     lessonCheck: lessonCheck, reviewCheck: reviewCheck, ROULETTE_COST: ROULETTE_COST, missing: missing, rouletteReady: rouletteReady, ROULETTE_W: ROULETTE_W, tierOrder: tierOrder, pickTier: pickTier, roulette: roulette, gotLessonBox: gotLessonBox, lessonBoxCount: lessonBoxCount, LESSON_BOX_MAX: LESSON_BOX_MAX, examClean: examClean, gotExamBox: gotExamBox, examBoxCount: examBoxCount, examCheck: examCheck, EXAM_BOX_MAX: EXAM_BOX_MAX, hardBox: hardBox, giftCheck: giftCheck, stageOf: stageOf, look: look, el: el };

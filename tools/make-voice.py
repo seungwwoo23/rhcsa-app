@@ -1,5 +1,7 @@
-"""컷별 목소리 생성: 내레이션 + 캐릭터 대사를 이어 붙여 op1..5, ed1..7 mp3로 저장."""
-import asyncio, os, sys
+"""목소리 파일 만들기: 이야기 컷(op·ed·hi·hk·he)과 보스 대사(b1~8·bgo·bgol·blost)를 assets/voice/<이름>.mp3 로 저장.
+대사는 앱과 같은 곳(js/story.js · js/boss.js)에서 읽어 오므로 여기에 따로 적지 않음 (node 필요).
+사용법: python -P tools/make-voice.py assets/voice [이름 또는 이름* ...]   (edge-tts 필요, 인터넷 사용)"""
+import asyncio, json, os, subprocess, sys
 import edge_tts
 
 OUT = sys.argv[1]
@@ -10,22 +12,20 @@ V = {
     "P": ("ko-KR-InJoonNeural", "+6%", "+18Hz"),      # 팽수 (밝은 소년)
     "M": ("ko-KR-SunHiNeural", "+4%", "+22Hz"),       # 팽순 (상냥)
     "K": ("ko-KR-HyunsuMultilingualNeural", "+8%", "+12Hz"),   # 꽥꽥 (장난스럽게)
+    "B": ("ko-KR-InJoonNeural", "-14%", "-32Hz"),     # 대마왕 범고래 (아주 낮고 느리게)
+    "S": ("ko-KR-InJoonNeural", "+4%", "-10Hz"),      # 물범 (걸걸하고 빠르게)
+    "H": ("ko-KR-HyunsuMultilingualNeural", "+2%", "-28Hz"),   # 상어 (낮고 날카롭게)
+    "O": ("ko-KR-InJoonNeural", "-6%", "-22Hz"),      # 범고래 부하 (낮고 묵직하게)
     "E": ("ko-KR-HyunsuMultilingualNeural", "-10%", "-22Hz"),  # 황제 (거만하고 낮게)
 }
-CUTS = {
-    "op1": [("N", "평화로운 남극 서버실. 셸을 공부하는 팽수에게 명령어보다 신경 쓰이는 건 팽순이었다."), ("P", "오늘은 꼭 말을 걸어야지!")],
-    "op2": [("N", "남극 바닷가를 걷던 꽥꽥이 파도에 밀려온 은빛 투구를 발견했다."), ("K", "아직도 반짝이네? 한번 써 볼까?")],
-    "op3": [("N", "투구를 쓰는 순간, 은빛 문양이 번쩍였다!"), ("E", "하하하! 이제 내가 남극의 황제다!"), ("N", "전설의 절대투구가 깨어났다.")],
-    "op4": [("N", "투구에 홀린 꽥꽥은 절대투구의 힘으로 팽순을 홀려 데려가 버렸다."), ("P", "팽순의 눈빛이 이상해… 저 투구 때문이야!")],
-    "op5": [("P", "투구의 힘을 꺾으려면 내가 더 강해져야 해. 하나씩 배워서, 꼭 팽순을 되찾겠어!")],
-    "ed1": [("N", "절대투구로 서버실을 장악한 황제 꽥꽥."), ("E", "아직도 그 낡은 장비야? 나를 이길 수 있겠어?")],
-    "ed2": [("E", "절대투구의 힘은 무적이다!"), ("P", "모든 서비스에는 종료 명령이 있지! 시스템 컨트롤, 스톱, 엠퍼러 에고!")],
-    "ed3": [("N", "치지직! 투구의 빛이 꺼지고 꽥꽥이 원래대로 돌아왔다."), ("K", "어라? 내 힘이 어디 갔지?!")],
-    "ed4": [("N", "그 순간, 모아 온 장비들이 하나로 빛났다. 왕관, 망토, 은갑옷, 무지개 키보드 검. 킹카 팽수 탄생!")],
-    "ed5": [("P", "팽순… 처음부터 하고 싶은 말이 있었어. 나랑 같이 알에이치씨에스에이 시험에 도전할래?"), ("M", "응! 같이 가자!")],
-    "ed6": [("K", "그런데… 나도 같이 가면 안 돼?"), ("P", "당연하지! 우리 셋이 함께 가는 거야!")],
-    "ed7": [("N", "기본 수련 완료! 하지만 진짜 모험은 이제부터. 하드 모드가 열렸어요!")],
-}
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+CUTS = json.loads(subprocess.run(["node", "-e", "console.log(JSON.stringify(require('./js/story.js').voices(require('./js/boss.js'))))"], cwd=ROOT, capture_output=True, check=True).stdout.decode("utf-8"))
+
+
+def wanted(name):
+    a = sys.argv[2:]
+    return not a or name in a or any(x.endswith("*") and name.startswith(x[:-1]) for x in a)
+
 
 async def seg(who, text):
     v, r, p = V[who]
@@ -35,12 +35,28 @@ async def seg(who, text):
             data += ch["data"]
     return data
 
+async def one(name, parts):
+    for tries in range(3):
+        try:
+            buf = b""
+            for who, text in parts:
+                buf += await seg(who, text)
+            break
+        except edge_tts.exceptions.EdgeTTSException as e:   # 잠깐 끊기면 쉬었다가 다시, 세 번 안 되면 멈춤
+            if tries == 2:
+                raise
+            print("다시:", name, type(e).__name__)
+            await asyncio.sleep(20 * (tries + 1))
+    if len(buf) < 4096:
+        sys.exit("소리가 비었어요: " + name)
+    open(os.path.join(OUT, name + ".mp3"), "wb").write(buf)
+    print(name, len(buf) // 1024, "KB", flush=True)
+
+
 async def main():
-    for name, parts in [(k, v) for k, v in CUTS.items() if len(sys.argv) < 3 or k in sys.argv[2:]]:
-        buf = b""
-        for who, text in parts:
-            buf += await seg(who, text)
-        open(os.path.join(OUT, name + ".mp3"), "wb").write(buf)
-        print(name, len(buf) // 1024, "KB")
+    for k, v in CUTS.items():   # 하나씩 천천히 (한꺼번에 부르면 서비스가 끊음)
+        if wanted(k):
+            await one(k, v)
+            await asyncio.sleep(1)
 
 asyncio.run(main())

@@ -190,17 +190,18 @@
   A["art.hero-scene"] = { layer: "art", src: "assets/art/hero-scene.webp" };
   A["art.ending-reunion"] = { layer: "art", src: "assets/art/ending-reunion.webp" };
   (LIST.opening || []).forEach(function (n) { A["art.opening-" + n] = { layer: "art", src: "assets/art/opening-" + n + ".webp" }; });
+  (LIST.art || []).forEach(function (n) { A["art." + n] = { layer: "art", src: "assets/art/" + n + ".webp" }; });   /* v53: art.castle (대마왕 성) */
   A["art.beach"] = { layer: "art", src: "assets/art/beach.webp" };
   A["art.server-room"] = { layer: "art", src: "assets/art/server-room.webp" };
   /* 그림을 같은 이름으로 새로 그리면 (예: hero.king, v21) 캐시된 옛 그림이 보이지 않게 index.html 과 같은 ?v= 를 붙임 */
-  var ART_V = "41";
+  var ART_V = "76";
   (LIST.chars || []).forEach(function (id) { A[id] = A[id] || { layer: "body" }; A[id].src = "assets/chars/" + id + ".webp?v=" + ART_V; });
   /* 장비 그림: gear.<id>.webp 가 있으면 아이콘으로, 없으면(boots·crown 은 아직 그림 없음) 이모지를 크게 */
   ITEMS.concat([CROWN]).forEach(function (it) { var g = A["gear." + it.id]; A["item." + it.id + ".icon"] = g && g.src ? { src: g.src } : { emoji: it.emoji }; });
   /* 엔딩 노드 그림: node.ending 이 없으면 이글루 + 팽순을 겹쳐 대신 */
   if (!A["node.ending"]) A["node.ending"] = { layer: "body" };
 
-  var Assets = { A: A, ITEMS: ITEMS, CROWN: CROWN, OLD_ITEMS: OLD_ITEMS, STAGES: STAGES, LIST: LIST, PROBLEMS: PROBLEMS, problem: function (n) { return PROBLEMS[n] || []; }, colors: { hero: HERO, friend: FRIEND, crush: CRUSH } };
+  var Assets = { V: ART_V, A: A, ITEMS: ITEMS, CROWN: CROWN, OLD_ITEMS: OLD_ITEMS, STAGES: STAGES, LIST: LIST, PROBLEMS: PROBLEMS, problem: function (n) { return PROBLEMS[n] || []; }, colors: { hero: HERO, friend: FRIEND, crush: CRUSH } };
   if (typeof module !== "undefined" && module.exports) module.exports = Assets;
   else root.Assets = Assets;
 })(this);

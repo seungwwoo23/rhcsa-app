@@ -285,6 +285,29 @@
     used[t] = (used[t] || 0) + 1;
     return t;
   }
+  /* 최종 평가 한 판 (v74): 한 유형은 많아야 두 번, 같은 유형은 연달아 안 나옴. 유형은 네 가지라 8문제면 꼭 두 번씩
+     (직접 입력이 되는 문항이 없는 유닛 3·4는 세 가지뿐이라 세 번까지).
+     typesOf(문항) = 그 문항에서 되는 유형. 안 되면 문항을 다시 뽑음 */
+  function examPlan(groups, n, typesOf, rnd) {
+    rnd = rnd || Math.random;
+    function sh(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+    function assign(items, cap) {
+      var its = items.map(function (it) { return { it: it, ts: typesOf(it) }; }).sort(function (a, b) { return a.ts.length - b.ts.length; }), used = {}, out = [], steps = 0;
+      function go(i) {
+        if (i === its.length) return true;
+        if (steps++ > 3000) return false;
+        var ts = sh(its[i].ts).sort(function (a, b) { return (used[a] || 0) - (used[b] || 0); });
+        for (var k = 0; k < ts.length; k++) if ((used[ts[k]] || 0) < cap) { used[ts[k]] = (used[ts[k]] || 0) + 1; out[i] = { item: its[i].it, type: ts[k] }; if (go(i + 1)) return true; used[ts[k]]--; }
+        return false;
+      }
+      return go(0) ? out : null;
+    }
+    function apart(a) { for (var t = 0; t < 400; t++) { var q = sh(a); if (q.every(function (x, i) { return !i || q[i - 1].type !== x.type; })) return q; } return null; }
+    for (var cap = 2; cap <= n; cap++) for (var t = 0; t < 80; t++) {
+      var a = assign(examPick(groups, n, rnd), cap), q = a && apart(a); if (q) return q;
+    }
+    return examPick(groups, n, rnd).map(function (it) { return { item: it, type: typesOf(it)[0] }; });
+  }
   /* 오답 복습: 틀린 문항 최대 n개. 지금 유닛(first)에서 틀린 것 먼저, 나머지는 많이 틀린 순 */
   function wrongItems(all, miss, first, n) {
     var fs = {}; (first || []).forEach(function (it) { fs[it.id] = 1; });
@@ -317,7 +340,7 @@
     matchPool: matchPool, hasMatch: hasMatch, lessonCount: lessonCount, typeName: typeName, typeHelp: typeHelp, word: word,
     heartsAfterReview: heartsAfterReview, hintNote: hintNote,
     secrets: secrets, mask: mask, termHits: termHits, hint1: hint1, hint2: hint2, peek: peek, stageItems: stageItems, firstChar: firstChar, chunk2: chunk2, typedXp: typedXp,
-    qXp: qXp, capXp: capXp, examPick: examPick, spreadType: spreadType, wrongItems: wrongItems };
+    qXp: qXp, capXp: capXp, examPick: examPick, examPlan: examPlan, spreadType: spreadType, wrongItems: wrongItems };
   if (typeof module !== "undefined" && module.exports) module.exports = QZ;
   else root.QZ = QZ;
 })(this);
