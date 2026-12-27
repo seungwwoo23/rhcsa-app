@@ -2,6 +2,8 @@
    - 모드를 바꾸면 0.75초 동안 서로 교차해서 바뀜.
    - hard.mp3 는 사용자가 직접 넣음 (저장소·관리자 테스트판에 넣지 않음, .gitignore). 없으면 합성한 대체곡 (js/hardsong.js, v64).
    - v65 하드 곡 순서: ① 사용자가 설정에서 고른 파일 (이 기기의 IndexedDB 에만, 어디에도 안 보냄) ② hard.mp3 ③ 대체곡.
+   - v77 기본 모드에서도 내 파일: ① 기본 모드용으로 고른 파일, 또는 '하드와 같은 곡' ② 겨울 곡. 저장은 하드 곡과 같은 IndexedDB.
+     파일 곡은 두 모드가 <audio> 하나를 같이 써서 (주소만 바꿈) 겹쳐 날 수 없음.
    - 끄는 버튼은 없고 크기(0~100, 둘 다 같은 값)만. 0 이면 재생하지 않음. 설정 '효과음' 을 끄면 배경음도 안 남.
    - 자동 재생 막힘: 첫 탭·키 뒤에 시작 (손가락은 뗄 때 허락됨). 탭이 숨으면 멈추고, 돌아오면 이어서.
    - 효과음이 날 때는 잠깐 작게 (긴 연출 소리는 더 오래). 오프닝·엔딩 스토리 동안은 쉼.
@@ -18,7 +20,7 @@
   var LOCAL = (function () { try { return /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|)$/.test(root.location.hostname); } catch (e) { return false; } })();
   function noneAt() { try { return +localStorage.getItem(NONE) || 0; } catch (e) { return 0; } }
   function setNone(on) { try { if (on) localStorage.setItem(NONE, String(Date.now())); else localStorage.removeItem(NONE); } catch (e) {} }
-  var mode = null, xf = XF, jT = null, au = null, want = false, vol = DEF, gate = false, missing = !SRC || !LOCAL && Date.now() - noneAt() < DAY, mood = null, own = false, pick = null, holds = {}, duck = 1, duckT = null, fadeT = null;
+  var mode = null, xf = XF, jT = null, au = null, want = false, vol = DEF, gate = false, missing = !SRC || !LOCAL && Date.now() - noneAt() < DAY, mood = null, own = false, pick = null, low = null, same = false, cur = null, holds = {}, duck = 1, duckT = null, fadeT = null;
   var Bgm = { SRC: SRC, DEF: DEF, XF: XF, WVOL: 4.5, sound: function () { return true; } };
 
   function level() { return Math.max(0, Math.min(100, Math.round(+vol || 0))); }
@@ -26,14 +28,18 @@
   function hidden() { try { return !!root.document.hidden; } catch (e) { return false; } }
   function base() { return gate && level() > 0 && Bgm.sound() && !held() && !hidden(); }
   /* 지금 나야 하는 곡: 하드 / 겨울 */
-  function none() { return !pick && missing; }   /* 틀 파일이 하나도 없음 */
+  function hardNone() { return !pick && missing; }   /* 하드용 파일이 하나도 없음 */
+  function hardFile() { return pick ? pick.url : missing ? null : SRC; }
+  /* 지금 모드에서 틀 파일의 주소 (v77). 없으면 합성 곡 */
+  function file() { return want || same ? hardFile() : low ? low.url : null; }
+  function none() { return !file(); }
   /* v67: 사용자가 고른 곡이 있으면 보스전·하드 시작 이야기에서도 그 곡 (설정에서 끌 수 있음) */
   function aVol() { return target() * (mood ? 0.5 : 1); }
   function mine() { return own && want && !none() && mood !== "calm"; }
-  function should() { return want && (mine() || !mode && !mood) && !none() && base(); }
+  function should() { return (mine() || !mode && !mood) && !none() && base(); }
   /* 합성 곡: 하드 이야기면 그 분위기, 보스전이면 전투곡, 하드인데 파일이 없으면 대체곡, 아니면 기본 모드의 겨울 곡 */
   function song() { return mood ? (mood === "calm" ? G.Winter : G.HardSong) : mode ? G.Battle && G.Battle.of(mode) : want ? G.HardSong : G.Winter; }
-  function wShould() { return !mine() && (mood || mode || !want || none()) && base() && !!song(); }
+  function wShould() { return !mine() && (mood || mode || none()) && base() && !!song(); }
   function target() { return Math.pow(level() / 100, 1.6) * duck; }   /* 귀에 고르게: 작은 값은 더 작게 */
 
   /* ───── 하드 곡 (파일) ───── */
@@ -42,14 +48,16 @@
     try {
       au = new Audio(); au.loop = true; au.preload = "auto"; au.volume = 0;
       au.onerror = function () {
+        if (low && cur === low.url) { usePick(null, "basic"); return; }
         if (pick) { usePick(null); return; }   /* 고른 파일을 못 틀면 다음 순서로 (저장한 것은 그대로 둠) */
         missing = true; setNone(true); stop(true); au = null; sync();   /* 파일이 없음: 하루 동안 다시 시도하지 않음 */
       };
-      au.oncanplay = function () { if (!pick) setNone(false); };
-      au.src = pick ? pick.url : SRC;
+      au.oncanplay = function () { if (cur === SRC) setNone(false); };
+      load();
     } catch (e) { au = null; }
     return au;
   }
+  function load() { cur = file(); au.src = cur; }
   /* 부드럽게 크기 바꾸기 (sec 초, 기본 교차 시간) */
   function fadeTo(v, then, sec) {
     clearInterval(fadeT);
@@ -83,12 +91,14 @@
     });
   }
   /* rec = { name, type, buf } | null. 같은 <audio> 를 계속 씀 (휴대폰은 한 번 허락된 것만 나중에도 틀 수 있음) */
-  function usePick(rec) {
-    var old = pick;
-    pick = rec ? { name: rec.name, size: rec.buf.byteLength, url: URL.createObjectURL(new Blob([rec.buf], { type: rec.type || "audio/mpeg" })) } : null;
-    if (au) {
-      clearInterval(fadeT); stop(true);
-      if (none()) au = null; else { try { au.volume = 0; au.src = pick ? pick.url : SRC; } catch (e) { au = null; } }
+  function usePick(rec, which) {
+    var basic = which === "basic", old = basic ? low : pick, was = file();
+    if (basic) same = !!(rec && rec.same);
+    var p = rec && rec.buf ? { name: rec.name, size: rec.buf.byteLength, url: URL.createObjectURL(new Blob([rec.buf], { type: rec.type || "audio/mpeg" })) } : null;
+    if (basic) low = p; else pick = p;
+    if (au && (old && cur === old.url || was !== file())) {   /* 지금 모드의 곡이 바뀌었거나, 올려 둔 곡이 없어짐 */
+      clearInterval(fadeT); stop(true); cur = null;
+      if (none()) au = null; else { try { au.volume = 0; load(); } catch (e) { au = null; } }
     }
     if (old) try { URL.revokeObjectURL(old.url); } catch (e) {}
     sync();
@@ -101,7 +111,7 @@
     });
   }
   /* 고르기: 끝나면 {name,size}. 안 되면 이유("big" | "bad" | "store")로 거절하고, 전에 고른 곡은 그대로 */
-  Bgm.pick = function (file) {
+  Bgm.pick = function (file, which) {   /* which = "basic" 이면 기본 모드용 (v77) */
     if (file.size > MAX) return Promise.reject("big");
     var u = URL.createObjectURL(file);
     return playable(u).then(function (yes) {
@@ -109,12 +119,18 @@
       return file.arrayBuffer();
     }).then(function (buf) {
       var rec = { name: String(file.name || "고른 곡"), type: file.type, buf: buf };
-      return db(true, function (s) { return s.put(rec, "hard"); }).then(function () { usePick(rec); return Bgm.picked(); }, function () { throw "store"; });
+      return db(true, function (s) { return s.put(rec, slot(which)); }).then(function () { usePick(rec, which); return Bgm.picked(which); }, function () { throw "store"; });
     });
   };
-  Bgm.unpick = function () { return db(true, function (s) { return s.delete("hard"); }).then(function () { usePick(null); }); };
-  Bgm.picked = function () { return pick ? { name: pick.name, size: pick.size } : null; };
-  Bgm.ready = root.indexedDB ? db(false, function (s) { return s.get("hard"); }).then(function (rec) { if (rec && rec.buf && !pick) usePick(rec); }).catch(function () {}) : null;
+  function slot(which) { return which === "basic" ? "basic" : "hard"; }
+  Bgm.unpick = function (which) { return db(true, function (s) { return s.delete(slot(which)); }).then(function () { usePick(null, which); }); };
+  Bgm.picked = function (which) { var p = which === "basic" ? low : pick; return p ? { name: p.name, size: p.size } : null; };
+  /* 기본 모드에서 하드와 같은 곡 (v77): 파일을 또 저장하지 않고 표시만. 하드 곡을 바꾸면 같이 바뀜 */
+  Bgm.useSame = function () { var r = { same: true }; return db(true, function (s) { return s.put(r, "basic"); }).then(function () { usePick(r, "basic"); }); };
+  Bgm.same = function () { return same; };
+  Bgm.ready = root.indexedDB ? Promise.all(["hard", "basic"].map(function (k) {
+    return db(false, function (s) { return s.get(k); }).then(function (rec) { if (rec && (rec.buf || k === "basic" && rec.same) && !(k === "basic" ? low || same : pick)) usePick(rec, k); }).catch(function () {});
+  })) : null;
 
   /* ───── 겨울 곡 (합성) ───── */
   var wc = null, wb = null, wBar = 0, wNext = 0, wT = null;
@@ -159,6 +175,10 @@
     if (!should()) { if (au && !au.paused) stop(false); return; }
     if (!make() || none()) return;
     try {
+      if (cur !== file()) {   /* 모드가 바뀌어 다른 파일: 앞 곡을 줄여 멈춘 다음 새 곡 (v77) */
+        if (!au.paused) { fadeTo(0, function () { try { au.pause(); } catch (e) {} sync(); }, Math.min(xf, 0.3)); return; }
+        load(); if (!au) return;
+      }
       if (au.paused) { au.volume = 0; var p = au.play(); if (p && p.catch) p.catch(function (e) { if (e && e.name === "NotAllowedError") listen(); }); }   /* 브라우저가 막음: 다음 탭에서 다시 */
       fadeTo(aVol(), null, xf);
     } catch (e) {}
@@ -198,16 +218,16 @@
     duckT = setTimeout(function () { duck = 1; if (hardOn()) fadeTo(aVol(), null, 0.4); if (wb) wGain(wVol(), 0.4); }, ms || 400);
   };
   /* 하드 곡이 나고 있고 계속 나야 할 때만 크기를 만짐 (멈추는 중인 곡을 효과음이 되살리지 않게) */
-  function hardOn() { return !!(au && !au.paused && should()); }
-  function track() { return should() && au && !au.paused ? "hard" : wb ? (wb.song === G.Winter ? "winter" : wb.song.name) : null; }
+  function hardOn() { return !!(au && !au.paused && cur === file() && should()); }
+  function track() { return should() && au && !au.paused ? want ? "hard" : "basic" : wb ? (wb.song === G.Winter ? "winter" : wb.song.name) : null; }
   /* 상태 보기 (검사·점검용). playing = 지금 정말 소리가 나는지:
        파일 곡이면 <audio> 가 재생 중, 합성 곡이면 곡이 예약돼 있고(wb) 소리 장치가 돌고(running) 크기가 0 보다 큼.
      file = 파일 곡이 재생 중, ctx = 소리 장치 상태("running"|"suspended"|null). want = 하드 곡을 원하는지(기본 모드면 false 가 정상),
      missing = 하드 곡 '파일'이 없음(합성 곡은 파일·네트워크를 쓰지 않으니 소리와 상관없음) */
   function fileOn() { return !!(au && !au.paused); }
   function playing() { return fileOn() ? au.volume > 0 : !!wb && running() && level() > 0; }
-  Bgm.state = function () { return { battle: mode, want: want, gate: gate, missing: none(), picked: !!pick, vol: level(), playing: playing(), file: fileOn(), ctx: wc ? wc.state : null, winter: !!(wb && wb.song === G.Winter), track: track(), wish: should() ? "hard" : wShould() ? (song() === G.Winter ? "winter" : song().name) : null, mood: mood, held: held() }; };
-  Bgm.missing = none;
+  Bgm.state = function () { return { battle: mode, want: want, gate: gate, missing: hardNone(), picked: !!pick, vol: level(), playing: playing(), file: fileOn(), ctx: wc ? wc.state : null, winter: !!(wb && wb.song === G.Winter), track: track(), wish: should() ? want ? "hard" : "basic" : wShould() ? (song() === G.Winter ? "winter" : song().name) : null, mood: mood, held: held() }; };
+  Bgm.missing = hardNone;
   Bgm.sync = sync;
 
   /* 효과음이 나면 잠깐 작게: 긴 소리(캐럴·아리랑·힘 모으기·전설)는 더 오래 */

@@ -82,13 +82,38 @@
   }
   function toBgmFile() {
     settings();
-    var c = document.querySelector(".bgmfile"); if (!c) return;
+    var c = document.querySelector(".bgmfile.hard"); if (!c) return;
     c.classList.add("spot"); c.scrollIntoView({ block: "center" });
     var b = c.querySelector(".btn"); if (b) b.focus({ preventScroll: true });
   }
+  /* 기본 모드 곡 고르기 (v77): 내 파일 / 하드와 같은 곡 / 기본곡 "눈 오는 밤" */
+  function bgmBasic() {
+    var box = h("div", { class: "bgmfile basic" });
+    function draw() {
+      var p = Bgm.picked("basic"), hp = Bgm.picked(), same = Bgm.same(), noHard = Bgm.missing();
+      function after(pr, msg, no) { btn.disabled = true; pr.then(function () { toast(msg); }, function () { toast(no); }).then(redraw); }
+      var inp = h("input", { type: "file", accept: "audio/*", hidden: true, "aria-label": "기본 모드 배경음 파일", onchange: function () {
+        var f = inp.files && inp.files[0]; if (!f) return;
+        btn.disabled = true; btn.textContent = "넣는 중…";
+        Bgm.pick(f, "basic").then(function () { toast(hardMode() ? "기본 모드에서 이 곡이 나와요" : "이 곡으로 바꿨어요"); }, function (e) { toast(pickErr(e)); }).then(redraw);
+      } });
+      var btn = h("button", { class: "btn ghost", text: p ? "다시 고르기" : "🎵 배경음 파일 고르기", onclick: function () { inp.click(); } });
+      var now = p ? songName(p) : !same ? "지금은 기본곡 '눈 오는 밤'이 나와요" : noHard ? "하드 모드에 고른 곡이 없어서 '눈 오는 밤'이 나와요" : "하드 모드와 같은 곡" + (hp ? ": " + songName(hp) : "");
+      box.replaceChildren(h("span", { class: "t" }, ["기본 모드 곡", h("small", { class: "fname", text: now })]),
+        h("div", { class: "row" }, [btn,
+          !same && !noHard ? h("button", { class: "btn ghost", text: "하드와 같은 곡 쓰기", onclick: function () { after(Bgm.useSame(), "이제 두 모드에서 같은 곡이 나와요", "저장하지 못했어요"); } }) : null,
+          p || same ? h("button", { class: "btn ghost", text: "기본곡으로 되돌리기", onclick: function () { after(Bgm.unpick("basic"), "'눈 오는 밤'으로 돌아왔어요", "되돌리지 못했어요"); } }) : null].filter(Boolean)), inp);
+    }
+    box._draw = draw; draw(); if (Bgm.ready) Bgm.ready.then(draw);
+    return box;
+  }
+  function songName(p) { return p.name + " (" + (p.size / 1048576).toFixed(1) + "MB)"; }
+  function pickErr(e) { return e === "big" ? "파일이 너무 커요. 60MB 이하만 쓸 수 있어요" : e === "store" ? "저장할 자리가 부족해요" : "틀 수 없는 파일이에요"; }
+  /* 한쪽을 바꾸면 두 칸 모두 다시 그림 ('하드와 같은 곡' 글과 단추가 하드 곡에 달려 있음) */
+  function redraw() { [].forEach.call(document.querySelectorAll(".bgmfile"), function (b) { b._draw(); }); }
   /* 하드 곡 파일 고르기 (v65): 이 기기 안에만 저장 */
   function bgmFile() {
-    var box = h("div", { class: "bgmfile" });
+    var box = h("div", { class: "bgmfile hard" });
     function mine() {
       var cb = h("input", { type: "checkbox", id: "opt-bossMine", checked: S.set.bossMine !== false ? true : null, onchange: function () { S.set.bossMine = cb.checked; save(); toast(cb.checked ? "보스전에서도 이 곡이 나와요" : "보스전에서는 전투곡이 나와요"); } });
       return h("label", { class: "opt", for: "opt-bossMine" }, [h("span", { class: "t" }, ["보스전에서도 이 곡 쓰기", h("small", { text: "끄면 보스마다 다른 전투곡이 나와요" })]), cb]);
@@ -99,15 +124,15 @@
         var f = inp.files && inp.files[0]; if (!f) return;
         btn.disabled = true; btn.textContent = "넣는 중…";
         Bgm.pick(f).then(function () { toast(hardMode() ? "이 곡으로 바꿨어요" : "하드 모드에서 이 곡이 나와요"); }, function (e) {
-          toast(e === "big" ? "60MB 이하 파일만 쓸 수 있어요" : e === "store" ? "저장할 자리가 부족해요" : "틀 수 없는 파일이에요");
-        }).then(draw);
+          toast(pickErr(e));
+        }).then(redraw);
       } });
       var btn = h("button", { class: "btn ghost", text: p ? "다시 고르기" : "🎵 배경음 파일 고르기", onclick: function () { inp.click(); } });
-      box.replaceChildren(h("span", { class: "t" }, ["하드 모드 곡", h("small", { class: "fname", text: p ? p.name + " (" + (p.size / 1048576).toFixed(1) + "MB)" : Bgm.missing() ? "지금은 앱에 든 곡이 나와요" : "지금은 기본 곡이 나와요" })]),
-        h("div", { class: "row" }, [btn, p ? h("button", { class: "btn ghost", text: "지우기(기본으로)", onclick: function () { Bgm.unpick().then(function () { toast("기본 곡으로 돌아왔어요"); }, function () { toast("지우지 못했어요"); }).then(draw); } }) : null].filter(Boolean)), inp,
+      box.replaceChildren(h("span", { class: "t" }, ["하드 모드 곡", h("small", { class: "fname", text: p ? songName(p) : Bgm.missing() ? "지금은 앱에 든 곡이 나와요" : "지금은 기본 곡이 나와요" })]),
+        h("div", { class: "row" }, [btn, p ? h("button", { class: "btn ghost", text: "지우기(기본으로)", onclick: function () { Bgm.unpick().then(function () { toast("기본 곡으로 돌아왔어요"); }, function () { toast("지우지 못했어요"); }).then(redraw); } }) : null].filter(Boolean)), inp,
         h("small", { class: "sub", text: "고른 파일은 이 기기에만 저장돼요. 인터넷으로 보내지 않아요." }), p || !Bgm.missing() ? mine() : "");
     }
-    draw(); if (Bgm.ready) Bgm.ready.then(draw);
+    box._draw = draw; draw(); if (Bgm.ready) Bgm.ready.then(draw);
     return box;
   }
   /* 관리자 '연출 다시 보기' (테스트판 전용): 보는 동안은 저장하지 않고, 다음 탭 이동 때 원래 상태로 되돌림 */
@@ -2541,7 +2566,7 @@
     if (nw) s.append(h("div", { class: "card" }, [h("h3", { text: "📢 공지" }), h("button", { class: "btn ghost", text: nw.news.title, onclick: function () { showNews(nw); } })]));
     s.append(h("div", { class: "card" }, [h("h3", { text: "소리" }),
       toggle("sound", "효과음", "조각·선택지 누를 때, 정답·오답, 힌트, 레슨 완료 소리"),
-      h("div", { class: "opt" }, [h("span", { class: "t" }, ["배경음 크기", h("small", { text: "기본 모드는 겨울 곡, 하드 모드는 하드 곡이에요. 0 이면 조용해요." })])]), bgmSlider(), window.Bgm && window.indexedDB ? bgmFile() : null, window.Voice ? voiceSlider() : null]));
+      h("div", { class: "opt" }, [h("span", { class: "t" }, ["배경음 크기", h("small", { text: "기본 모드와 하드 모드에 같이 적용돼요. 0 이면 조용해요." })])]), bgmSlider(), window.Bgm && window.indexedDB ? bgmBasic() : null, window.Bgm && window.indexedDB ? bgmFile() : null, window.Voice ? voiceSlider() : null]));
     s.append(h("div", { class: "card" }, [h("h3", { text: "내 기록" }),
       h("p", { text: "총 " + S.xp + " XP · 연속 " + S.streak + "일 · 완료 레슨 " + Object.keys(S.done).length + "/20 · 하트 " + S.hearts + "/" + MAXH }),
       h("button", { class: "btn danger", style: "margin-top:10px", text: "진행 초기화", onclick: function () {
