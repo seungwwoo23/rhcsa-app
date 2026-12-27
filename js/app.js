@@ -2569,10 +2569,11 @@
       h("div", { class: "opt" }, [h("span", { class: "t" }, ["배경음 크기", h("small", { text: "기본 모드와 하드 모드에 같이 적용돼요. 0 이면 조용해요." })])]), bgmSlider(), window.Bgm && window.indexedDB ? bgmBasic() : null, window.Bgm && window.indexedDB ? bgmFile() : null, window.Voice ? voiceSlider() : null]));
     s.append(h("div", { class: "card" }, [h("h3", { text: "내 기록" }),
       h("p", { text: "총 " + S.xp + " XP · 연속 " + S.streak + "일 · 완료 레슨 " + Object.keys(S.done).length + "/20 · 하트 " + S.hearts + "/" + MAXH }),
-      h("button", { class: "btn danger", style: "margin-top:10px", text: "진행 초기화", onclick: function () {
+      /* 진행 초기화는 관리자 테스트판에만 (v78) */
+      window.ADMIN ? h("button", { class: "btn danger", style: "margin-top:10px", text: "진행 초기화", onclick: function () {
         modal("진행을 모두 지울까요?", [h("p", { text: "XP, 연속 학습일, 하트, 완료한 레슨, 틀린 기록이 모두 지워져요. 되돌릴 수 없어요. (테마·효과음 설정은 남아요)" })],
           [{ text: "취소", cls: "ghost" }, { text: "모두 지우기", cls: "danger", fn: function () { var th = S.set.theme, snd = S.set.sound, bv = S.set.bgmVol, op = S.seenOpen; S = fresh(); S.set.theme = th; S.set.sound = snd; S.set.bgmVol = bv; S.seenOpen = op; save(); clearSess(); home(); toast("진행을 초기화했어요"); } }]);
-      } })]));
+      } }) : null]));
     s.append(h("div", { class: "card" }, [h("h3", { text: "원본 문제" }),
       h("p", { class: "sub", text: "문항은 RHCSA 기출 1~20번을 RHEL 9 기준으로 정리했어요. 시험 문제 캡처는 초대 링크로 들어온 사람에게만 보여요(앱 안에 캡처가 있으면 인터넷 없이). 풀이의 오타는 고쳐서 실었고, 각 레슨의 '풀이에서 고쳐 쓸 점'에 적어 두었어요." })]));
     s.append(h("div", { class: "card" }, [h("h3", { text: "키보드" }), h("p", { class: "sub", text: "Tab 으로 이동, Enter 로 누르기·확인·계속, 1~4 로 선택지 고르기, H 로 힌트, Esc 로 창 닫기." })]));
